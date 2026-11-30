@@ -10,5 +10,17 @@
 # Unmaintained crates are reported by their direct dependents' advisories when
 # they matter; failing the build on every one would make the gate noise.
 unmaintained = "workspace"
-# None: every published vulnerability in anything the CLI links fails the gate.
-ignore = []
+ignore = [
+    # A wrong result from curve25519-dalek's AVX-512 backend on a scalar
+    # multiplication of an attacker-chosen Edwards or Ristretto point.
+    # curve25519-dalek 4.1.3 arrives only through age 0.11 (`backup key`,
+    # `restore`) and its x25519-dalek 2: the CLI uses age's x25519 identities
+    # alone, without its `ssh` feature, so only x-only multiplication is
+    # reached, which the advisory says is unaffected. And 4.1.3 selects the
+    # AVX-512 backend only when built with nightly; the CLI builds on stable
+    # 1.90 (Dockerfile.rust, release.yaml). No fixed release: age 0.12.1
+    # still requires x25519-dalek 2 and curve25519-dalek 4. Revisit when age
+    # takes curve25519-dalek 5, or if the CLI ever builds on nightly or with
+    # age's `ssh` feature.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4 is reached only through age's x25519 (x-only multiplication, unaffected), built on stable, where 4.1.3 never selects the AVX-512 backend" },
+]
