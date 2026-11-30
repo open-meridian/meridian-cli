@@ -144,9 +144,9 @@ pub const TESTS_PASS: Rule = Rule {
     check: run_tests,
 };
 
-/// The roles a deployment has (decisions/020): meridian-design's
-/// matrix/roles.tsv, as this release of the CLI knows it. What a plugin may
-/// publish and subscribe to is its roles', and nothing else.
+/// The roles a deployment has (decisions/020), equal to roles.json's (a test
+/// holds them). What a plugin may publish and subscribe to is its roles', and
+/// nothing else.
 pub const ROLES: [&str; 15] = [
     "compliance",
     "confirmation",
@@ -1346,24 +1346,11 @@ fn edge_storage(plugin: &Plugin) -> Vec<Failure> {
 
 // ── role-suite ───────────────────────────────────────────────────────────
 
-/// meridian-schema's boundaries/suites.json at ce3a6f3 (contract v29), byte
-/// for byte, as SDK 0.35.2 vendors it: each role's suite and its cases, every
-/// role's v24 cases on a replacement and the template catalogue among them,
-/// v26's event group, jobs, bounded lake query and agents' guard cases, the
-/// pricing role's suite, v27's rates, liveness, placement-type and quote
-/// cases, the data suite's an-exact-price and a-want-recorded-against about
-/// closes (ruling 537), v28's: the three latency reports required again
-/// (ruling 518), and the cases about the kinds of data and work a plugin
-/// may never touch (ruling 602) -- option chains, filings, holdings,
-/// corporate actions, ratings, quotes, options, packages, derived series,
-/// scenarios and quality states -- which a plugin publishing or doing none
-/// names not presented, and v29's: the data suite's records-a-pools-factor
-/// (about factors), and every read of the suites carrying its `about`
-/// (datasets, orders, trading instructions, replacements, templates, event
-/// groups and the rest), so a plugin that never makes the read names its case
-/// not presented. role-suite reads a
-/// case's name and its markers alone, never what it expects, so an
-/// expectation written with the format's `any_of` (contract v23: each way's
+/// meridian-schema's boundaries/suites.json, byte for byte, at the SCHEMA_REV
+/// the SDK at SDK_REV pins (`make check-contract`): each role's suite and its
+/// cases, with the markers saying which a plugin may name not presented.
+/// role-suite reads a case's name and its markers alone, never what it
+/// expects, so an expectation written with the format's `any_of` (each way's
 /// fields, in place of `fields`) is read as any other; matching what a plugin
 /// sent to it is the SDK's runner's, which the suite's test runs.
 const SUITES_JSON: &str = include_str!("suites.json");
@@ -3420,13 +3407,9 @@ fn runs_as_checked(plugin: &Plugin) -> Vec<Failure> {
 
 // ── roles-declared ───────────────────────────────────────────────────────
 
-/// meridian-schema's boundaries/roles.json at ce3a6f3 (contract v29), byte
-/// for byte: its `operations` say which roles hold each command, v24's
-/// booking (the oms's), the allocation instruction, the give-up, the alert and
-/// the reference role's template offer among them, v26's pricing role,
-/// v27's rates, liveness, latency and placement quotes, v28's series,
-/// lifecycle events, packages, filings, derived series and scenarios, and
-/// v29's pools' factors.
+/// meridian-schema's boundaries/roles.json, byte for byte, at the SCHEMA_REV
+/// the SDK at SDK_REV pins (`make check-contract`): the roles, and in its
+/// `operations` which roles hold each command.
 const ROLES_JSON: &str = include_str!("roles.json");
 
 /// Each command a plugin may send, as the SDK names its call

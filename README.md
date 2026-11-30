@@ -787,8 +787,8 @@ identifier it states, or follow the kept ID to the record it became with
 pinning SDK 0.35 or later, by `receive(replace_merged_instrument=...)` before it); one written as `<map>.current("<id>")` is followed
 already. A warning fails nothing, verified or not: it is printed with its
 rule, file and line, and listed under `warnings` in `--json`. The check reads
-meridian-schema's v28 `roles.json` and `suites.json` (dcca81b, as SDK 0.33.0
-vendors them; from v24's, connectivity no longer reads the escape hatch, and
+meridian-schema's `roles.json` and `suites.json` at the revision the pinned SDK
+names (`make check-contract` holds the copies to it; from v24's, connectivity no longer reads the escape hatch, and
 the give-up's case is marked `about: give-ups`): `pricing` is a role, not at
 the edge, with its suite; v26's event group, jobs, bounded lake query and
 agents' guard cases, v27's rates, liveness and RFQ quote cases, and v28's

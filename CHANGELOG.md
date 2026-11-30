@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- `plugin check` holds a plugin to the current role and suite lists, those of the schema the pinned SDK names.
+
 ### Security
 - Updates `ed25519-dalek` to 3 (curve25519-dalek 5.1) for RUSTSEC-2026-0620.
 
