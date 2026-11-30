@@ -11,7 +11,7 @@ unexport GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR \
          GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
 
 .PHONY: help e2e-stop-start check-structure check-structure-selftest check-interims check-pins check-licences check-shellouts check-size check-baselines ci-local ci-local-deep ci-stage pre-push pre-push-run build test lint fmt lock install-hooks e2e-up e2e-migrate \
-        vendor-template check-vendored-template check-install check-c-deps check-scaffolds \
+        vendor-template check-vendored-template check-contract check-install check-c-deps check-scaffolds \
         check-fresh-sources smoke-linux \
         ci-mirror-check e2e-authority-macos advisories
 
@@ -35,12 +35,13 @@ help:
 	@echo "  make e2e-migrate  plugin migrate, for real, over meridian-python's recorded plugins"
 	@echo "  make e2e-authority-macos  authority trust and uninstall on this Mac, for real (needs MERIDIAN_E2E_CHANGES_THIS_MAC=yes)"
 	@echo "  make ci-mirror-check  every CI job is reachable from ci-local, or allowlisted with a reason"
-	@echo "  make vendor-template  move the scaffolds \`plugin new\` writes to SDK_REV"
+	@echo "  make vendor-template  move the scaffolds \`plugin new\` writes, and the role and suite lists \`plugin check\` reads, to SDK_REV"
+	@echo "  make check-contract  fail if those differ from SDK_REV and the SCHEMA_REV it pins; red on planted drift"
 
 # Every gate. CI on the pull request runs it, and the pull request merges on
 # it (accepted 2026-11-07, superseding ruling 1075's full local gate); here it
 # is the optional full run, for when CI is down.
-ci-local: ci-mirror-check check-structure check-vendored-template advisories build test lint smoke-linux \
+ci-local: ci-mirror-check check-structure check-contract advisories build test lint smoke-linux \
           check-c-deps check-fresh-sources check-install check-scaffolds e2e-stop-start
 	@echo
 	@echo "ci-local: GREEN"
@@ -50,7 +51,7 @@ ci-local-deep: ci-local
 # One of CI's gates, as CI's ci-local job runs it: reproduce a failing one
 # with this before pushing again, rather than rerunning CI until it is green.
 # ci-local's prerequisites, the same list (ci-mirror-check reads that line).
-CI_STAGES := ci-mirror-check check-structure check-vendored-template advisories build test lint smoke-linux \
+CI_STAGES := ci-mirror-check check-structure check-contract advisories build test lint smoke-linux \
           check-c-deps check-fresh-sources check-install check-scaffolds e2e-stop-start
 ci-stage:
 	@case " $(CI_STAGES) " in *" $(STAGE) "*) ;; \
@@ -65,7 +66,8 @@ ci-stage:
 #
 #   rust         lint (rustfmt --check, clippy), build and the unit tests:
 #                the CLI is one crate, so its tests are the changed crate's
-#   vendored     check-vendored-template: the scaffolds are the SDK's
+#   vendored     check-contract: the scaffolds are the SDK's, the role and
+#                suite lists the schema's it pins
 #   c-deps       check-c-deps: aws-lc-sys alone compiles C
 #   fresh        check-fresh-sources: the target cache's wrapper
 #   install      check-install: the install script, upgrade and uninstall
@@ -84,6 +86,7 @@ PRE_PUSH_MAP := \
 	plugin-template/*=rust,vendored,scaffolds \
 	plugin-templates/*=rust,vendored,scaffolds \
 	sdk-roles/*=rust,vendored,scaffolds \
+	src/check/*.json=vendored \
 	src/check.rs=scaffolds src/check/*=scaffolds \
 	src/plugin.rs=scaffolds src/plugin/*=scaffolds \
 	tests/scaffolds/*=scaffolds \
@@ -108,7 +111,7 @@ pre-push-run: $(addprefix pre-push-,$(PRE_PUSH_STAGES))
 
 pre-push-checks: ci-mirror-check check-structure advisories
 pre-push-rust: lint build test
-pre-push-vendored: check-vendored-template
+pre-push-vendored: check-contract
 pre-push-c-deps: check-c-deps
 pre-push-fresh: check-fresh-sources
 pre-push-install: check-install
@@ -125,8 +128,9 @@ ci-mirror-check:
 
 # The code-structure rules (CLAUDE.md, "Code structure"; adopted
 # 2026-11-20), each red on a planted violation (`make check-structure-selftest`):
-#   S3  generated is generated: check-vendored-template (the scaffolds and
-#       sdk-roles are meridian-python's at SDK_REV) and check-interims (the
+#   S3  generated is generated: check-contract (the scaffolds and sdk-roles
+#       are meridian-python's at SDK_REV, src/check/roles.json and suites.json
+#       meridian-schema's at the SCHEMA_REV it pins) and check-interims (the
 #       register is the markers').
 #   S4  check-interims: INTERIM(vNN): reason, none due at roadmap_version.
 #   S5  check-pins: Cargo.toml and the workflows pin other repositories by a
@@ -188,36 +192,89 @@ SDK_REPO := https://github.com/open-meridian/meridian-python.git
 SCRATCH  := .sdk-scratch
 SDK_ROLES := $(SCRATCH)/src/meridian/roles
 
+# What `plugin check` holds a plugin to: meridian-schema's boundaries/roles.json
+# (the roles, and which hold each command) and suites.json (each role's suite),
+# copied to src/check/ at the SCHEMA_REV the SDK at SDK_REV pins. The CLI pins
+# the schema only through the SDK.
+SCHEMA_REPO := https://github.com/open-meridian/meridian-schema.git
+CONTRACT_FILES := roles.json suites.json
+
+# The SCHEMA_REV the Makefile $(1) names: exactly one line naming a full SHA,
+# printed, or a failure. Never a default.
+read_schema_rev = sed -n 's/^SCHEMA_REV[[:space:]]*:=[[:space:]]*//p' $(1) \
+	| awk '{ n++; v = $$0 } END { if (n != 1 || length(v) != 40 || v ~ /[^0-9a-f]/) exit 1; print v }'
+
 # The template, the templates and src/meridian/roles at SDK_REV in
-# $(SCRATCH), and the role modules declaring pages staged in
-# $(SCRATCH)/sdk-roles.
+# $(SCRATCH), the role modules declaring pages staged in $(SCRATCH)/sdk-roles,
+# and CONTRACT_FILES at the SCHEMA_REV the SDK pins in $(SCRATCH)/boundaries.
 define fetch_template
 	rm -rf $(SCRATCH) && git init -q $(SCRATCH) \
 	&& git -C $(SCRATCH) fetch -q --depth 1 $(SDK_REPO) $(SDK_REV) \
-	&& git -C $(SCRATCH) checkout -q FETCH_HEAD -- template templates src/meridian/roles \
+	&& git -C $(SCRATCH) checkout -q FETCH_HEAD -- Makefile template templates src/meridian/roles \
 	&& mkdir -p $(SCRATCH)/sdk-roles \
 	&& for f in $$(grep -rlE '^[[:space:]]*@[A-Za-z_.]*\.(page|route|tool)\(' --include='*.py' $(SDK_ROLES) | sort); do \
 		at="$${f#$(SDK_ROLES)/}"; mkdir -p "$(SCRATCH)/sdk-roles/$$(dirname "$$at")" \
 		&& cp "$$f" "$(SCRATCH)/sdk-roles/$$at" || exit 1; \
-	done
+	done \
+	&& { rev="$$($(call read_schema_rev,$(SCRATCH)/Makefile))" \
+		|| { echo "meridian-python's Makefile at $(SDK_REV) names no single full SCHEMA_REV" >&2; false; }; } \
+	&& git init -q $(SCRATCH)/schema \
+	&& git -C $(SCRATCH)/schema fetch -q --depth 1 $(SCHEMA_REPO) "$$rev" \
+	&& git -C $(SCRATCH)/schema checkout -q FETCH_HEAD -- $(addprefix boundaries/,$(CONTRACT_FILES)) \
+	&& mv $(SCRATCH)/schema/boundaries $(SCRATCH)/boundaries
 endef
+
+# Whether the tree at $(2) holds what a fetch staged at $(1).
+vendored_same = diff -r $(1)/template $(2)/plugin-template >/dev/null \
+	&& diff -r $(1)/templates $(2)/plugin-templates >/dev/null \
+	&& diff -r $(1)/sdk-roles $(2)/sdk-roles >/dev/null \
+	&& $(foreach f,$(CONTRACT_FILES),cmp -s $(1)/boundaries/$(f) $(2)/src/check/$(f) &&) true
 
 vendor-template:
 	@$(fetch_template)
 	@rm -rf plugin-template plugin-templates sdk-roles \
 		&& cp -R $(SCRATCH)/template plugin-template && cp -R $(SCRATCH)/templates plugin-templates \
 		&& cp -R $(SCRATCH)/sdk-roles sdk-roles \
+		&& cp $(addprefix $(SCRATCH)/boundaries/,$(CONTRACT_FILES)) src/check/ \
 		&& rm -rf $(SCRATCH)
-	@echo "vendor-template: plugin-template, plugin-templates and sdk-roles are meridian-python's template, templates and page-declaring role modules at $(SDK_REV)"
+	@echo "vendor-template: plugin-template, plugin-templates and sdk-roles are meridian-python's template, templates and page-declaring role modules at $(SDK_REV), and src/check/'s $(CONTRACT_FILES) meridian-schema's at the SCHEMA_REV it pins"
 
 check-vendored-template:
-	@$(fetch_template) || { echo "check-vendored-template: could not fetch meridian-python at $(SDK_REV)" >&2; rm -rf $(SCRATCH); exit 1; }
-	@if diff -r $(SCRATCH)/template plugin-template >/dev/null && diff -r $(SCRATCH)/templates plugin-templates >/dev/null \
-		&& diff -r $(SCRATCH)/sdk-roles sdk-roles >/dev/null; then \
-		rm -rf $(SCRATCH); echo "check-vendored-template OK: the scaffolds and sdk-roles are meridian-python's at $(SDK_REV)"; \
+	@$(fetch_template) || { echo "check-vendored-template: could not fetch meridian-python at $(SDK_REV), or meridian-schema at the SCHEMA_REV it pins" >&2; rm -rf $(SCRATCH); exit 1; }
+	@if $(call vendored_same,$(SCRATCH),.); then \
+		rm -rf $(SCRATCH); echo "check-vendored-template OK: the scaffolds and sdk-roles are meridian-python's at $(SDK_REV), and src/check/'s $(CONTRACT_FILES) meridian-schema's at the SCHEMA_REV it pins"; \
 	else \
-		rm -rf $(SCRATCH); echo "check-vendored-template FAILED: plugin-template, plugin-templates or sdk-roles is not meridian-python's at $(SDK_REV). Run 'make vendor-template'." >&2; exit 1; \
+		rm -rf $(SCRATCH); echo "check-vendored-template FAILED: plugin-template, plugin-templates, sdk-roles or src/check/'s $(CONTRACT_FILES) is not what meridian-python at $(SDK_REV) and the schema it pins hold. Run 'make vendor-template'." >&2; exit 1; \
 	fi
+
+# check-vendored-template, after the comparison is shown red on planted drift
+# (a byte added to a sdk-roles/ file, then to src/check/roles.json) and the
+# read of SCHEMA_REV is shown refusing a Makefile naming none, two, or a short
+# or branch revision.
+PLANTED := target/check-contract
+
+check-contract:
+	@fail() { rm -rf $(PLANTED); echo "check-contract FAILED: $$1" >&2; exit 1; }; \
+	 rm -rf $(PLANTED) && mkdir -p $(PLANTED)/ref/boundaries $(PLANTED)/tree/src/check \
+		&& cp -R plugin-template $(PLANTED)/ref/template && cp -R plugin-templates $(PLANTED)/ref/templates \
+		&& cp -R sdk-roles $(PLANTED)/ref/sdk-roles && cp $(addprefix src/check/,$(CONTRACT_FILES)) $(PLANTED)/ref/boundaries/ \
+		&& cp -R plugin-template plugin-templates sdk-roles $(PLANTED)/tree/ \
+		&& cp $(addprefix src/check/,$(CONTRACT_FILES)) $(PLANTED)/tree/src/check/ || fail "could not copy the tree"; \
+	 $(call vendored_same,$(PLANTED)/ref,$(PLANTED)/tree) || fail "an unchanged tree compares different"; \
+	 for planted in "$$(find $(PLANTED)/tree/sdk-roles -type f | sort | head -n 1)" $(PLANTED)/tree/src/check/roles.json; do \
+		cp "$$planted" $(PLANTED)/kept && printf ' ' >> "$$planted" || fail "could not plant in $$planted"; \
+		if $(call vendored_same,$(PLANTED)/ref,$(PLANTED)/tree); then fail "a byte added to $${planted#$(PLANTED)/tree/} was not caught"; fi; \
+		cp $(PLANTED)/kept "$$planted"; \
+	 done; \
+	 printf 'SCHEMA_REV := %s\n' "$(SDK_REV)" > $(PLANTED)/mk; \
+	 [ "$$($(call read_schema_rev,$(PLANTED)/mk))" = "$(SDK_REV)" ] || fail "a full SHA was not read as SCHEMA_REV"; \
+	 for bad in '' 'SCHEMA_REV := 50e053e7' 'SCHEMA_REV := main' 'SCHEMA_REV ?= $(SDK_REV)' \
+		'SCHEMA_REV := $(SDK_REV)\nSCHEMA_REV := $(SDK_REV)'; do \
+		printf '%b\n' "$$bad" > $(PLANTED)/mk; \
+		if $(call read_schema_rev,$(PLANTED)/mk) >/dev/null; then fail "a SCHEMA_REV was read from: $$bad"; fi; \
+	 done; \
+	 rm -rf $(PLANTED); echo "check-contract: planted drift and malformed SCHEMA_REV lines are caught"
+	@$(MAKE) --no-print-directory check-vendored-template
 
 build:
 	@$(DOCKER) build -f Dockerfile.rust --target check . >/dev/null 2>&1 \
