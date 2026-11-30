@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- Updates `ed25519-dalek` to 3 (curve25519-dalek 5.1) for RUSTSEC-2026-0620.
+
 ## 0.1.64 - 2026-11-28
 
 ### Added
