@@ -4,10 +4,10 @@
 
 ### Changed
 - New plugins start on SDK 0.38.0.
-- `plugin check` holds a plugin to the current role and suite lists, those of the schema the pinned SDK names.
+- `plugin check` holds a plugin to the role and suite lists of the schema SDK 0.38.0 names.
 
 ### Security
-- Updates `ed25519-dalek` to 3 (curve25519-dalek 5.1) for RUSTSEC-2026-0620.
+- Updates `ed25519-dalek` to 3 (curve25519-dalek 5.1) for RUSTSEC-2026-0620. curve25519-dalek 4.1.3 stays through `age`'s X25519, which the advisory says is unaffected.
 
 ## 0.1.64 - 2026-11-28
 
