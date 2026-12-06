@@ -16,7 +16,7 @@ path = "src/main.rs"
 async-trait = "0.1"
 # The assertion code this checks a clock against, at a pinned revision, the
 # way the SDK pins the schema: a bound that moves deliberately.
-meridian-conductor = { git = "https://github.com/open-meridian/meridian-core.git", rev = "4472c2fb40fb2a0ad6455bae5f79f2a695afe80e" }
+meridian-conductor = { git = "https://github.com/open-meridian/meridian-core.git", rev = "6a2f4f53c4578d2fcee0b2dc6fae7311299bd297" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "charset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

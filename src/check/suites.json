@@ -76,7 +76,7 @@
           "given": "an order is proposed in an account in the plugin's scope",
           "expect": [
             {
-              "row": "OrderUpdated"
+              "row": "OrderChanged"
             },
             {
               "row": "RecordCheck",
@@ -95,7 +95,7 @@
           "given": "a placement is created on an order in the plugin's scope",
           "expect": [
             {
-              "row": "PlacementUpdated"
+              "row": "PlacementChanged"
             },
             {
               "row": "RecordCheck",
@@ -181,7 +181,7 @@
           "given": "the prime answers a locate on an account in the plugin's scope",
           "expect": [
             {
-              "row": "LocateUpdated"
+              "row": "LocateChanged"
             }
           ]
         },
@@ -256,7 +256,7 @@
           "given": "an ems accepts a venue-originated fill to a new order, recorded filled, origin accepted execution, never gated",
           "expect": [
             {
-              "row": "OrderUpdated"
+              "row": "OrderChanged"
             },
             {
               "row": "ExecutionRecorded"
@@ -362,7 +362,7 @@
           "given": "a block is booked across two funds, and the plugin checks the booking's fairness",
           "expect": [
             {
-              "row": "BookingUpdated"
+              "row": "BookingChanged"
             },
             {
               "row": "ListBookings"
@@ -375,7 +375,7 @@
           "given": "an order is proposed on an instrument whose record is provisional, the deployment's escape hatch on",
           "expect": [
             {
-              "row": "OrderUpdated"
+              "row": "OrderChanged"
             },
             {
               "row": "ResolveInstrument",
@@ -587,7 +587,7 @@
               }
             },
             {
-              "row": "DerivedSeriesUpdated"
+              "row": "DerivedSeriesChanged"
             }
           ]
         },
@@ -715,7 +715,7 @@
           "given": "a placement naming this instance is created, and the venue accepts it",
           "expect": [
             {
-              "row": "PlacementUpdated",
+              "row": "PlacementChanged",
               "fields": {
                 "placement": {
                   "connectivity_instance_id": "<set>",
@@ -844,13 +844,13 @@
                 },
                 {
                   "spot": {
-                    "pair": "<set>",
+                    "pair_instrument_ids": "<set>",
                     "trade_date": "<set>"
                   }
                 },
                 {
                   "spot": {
-                    "pair": "<set>",
+                    "pair_instrument_ids": "<set>",
                     "at_ns": "<set>"
                   }
                 }
@@ -912,7 +912,7 @@
               "row": "TradingInstructionChanged"
             },
             {
-              "row": "PlacementUpdated"
+              "row": "PlacementChanged"
             },
             {
               "row": "ReportPlacement",
@@ -1139,7 +1139,7 @@
           "given": "its fill on no placement was accepted, the book creating a placement naming it, and the venue then reports another fill of the same venue order",
           "expect": [
             {
-              "row": "PlacementUpdated"
+              "row": "PlacementChanged"
             },
             {
               "row": "ExecutionRecorded"
@@ -1160,7 +1160,7 @@
           "given": "the venue charged a fee on a venue order the platform never placed, kept unplaced, and the fill was then accepted, the book creating a placement naming it",
           "expect": [
             {
-              "row": "PlacementUpdated"
+              "row": "PlacementChanged"
             },
             {
               "row": "ReportCharge",
@@ -1182,7 +1182,7 @@
               "row": "ComputeDate",
               "fields": {
                 "spot": {
-                  "pair": "<set>",
+                  "pair_instrument_ids": "<set>",
                   "at_ns": "<set>"
                 }
               }
@@ -1201,7 +1201,7 @@
               "row": "ReportValueDateRoll",
               "fields": {
                 "venue_account_code": "<set>",
-                "pair": "<set>",
+                "pair_instrument_ids": "<set>",
                 "from_value_date": "<set>",
                 "to_value_date": "<set>",
                 "value_date_basis": "<set>",
@@ -1346,7 +1346,7 @@
               "row": "ReportExecution",
               "fields": {
                 "multi_leg_reporting_type": "MULTI_LEG_REPORTING_TYPE_LEG",
-                "package_execution_id": "<set>"
+                "package_venue_execution_id": "<set>"
               }
             }
           ]
@@ -1448,8 +1448,7 @@
                   {
                     "external_account_id": "<set>",
                     "account_kind": "ACCOUNT_KIND_CASH",
-                    "account_kind_as_reported": "<unset>",
-                    "venue_account_type": "<unset>"
+                    "account_kind_as_reported": "<unset>"
                   }
                 ]
               }
@@ -1468,8 +1467,7 @@
                   {
                     "external_account_id": "<set>",
                     "account_kind": "ACCOUNT_KIND_MARGIN",
-                    "account_kind_as_reported": "<unset>",
-                    "venue_account_type": "<unset>"
+                    "account_kind_as_reported": "<unset>"
                   }
                 ]
               }
@@ -1510,8 +1508,7 @@
                       "scheme": "<set>",
                       "code": "<set>",
                       "text": "<set>"
-                    },
-                    "venue_account_type": "<unset>"
+                    }
                   }
                 ]
               }
@@ -1524,7 +1521,7 @@
           "given": "an admin of the plugin opens the plugin's linking page",
           "expect": [
             {
-              "row": "ReadAccountsForLinking"
+              "row": "ListAccounts"
             }
           ]
         },
@@ -1556,8 +1553,7 @@
                 "expected_rows": 1,
                 "raw_record": {
                   "key": "<set>"
-                },
-                "currency_assumed": "<unset>"
+                }
               }
             },
             {
@@ -1570,9 +1566,7 @@
                 "settle_date_quantity": "<set>",
                 "raw_record": {
                   "key": "<set>"
-                },
-                "also_counted_in_cash": "<unset>",
-                "currency_assumed": "<unset>"
+                }
               }
             }
           ]
@@ -1614,16 +1608,14 @@
                     "kind": "PROVENANCE_KIND_DERIVED",
                     "rule": "<set>"
                   }
-                ],
-                "also_counted_in_cash": "<unset>"
+                ]
               }
             },
             {
               "row": "RecordHolding",
               "fields": {
                 "instrument_id": "<set>",
-                "quantity": "<set>",
-                "also_counted_in_cash": "<unset>"
+                "quantity": "<set>"
               }
             },
             {
@@ -1659,7 +1651,6 @@
               "row": "RecordHolding",
               "any_of": [
                 {
-                  "currency_assumed": "<unset>",
                   "provenance": [
                     {
                       "field": "average_cost.currency_code",
@@ -1669,7 +1660,6 @@
                   ]
                 },
                 {
-                  "currency_assumed": "<unset>",
                   "provenance": [
                     {
                       "field": "average_cost.currency_code",
@@ -2548,6 +2538,7 @@
         },
         {
           "name": "an-asset-that-does-not-resolve",
+          "about": "source identifiers",
           "given": "the source names an asset whose identifiers meet two of the deployment's records",
           "expect": [
             {
@@ -3819,7 +3810,7 @@
           "given": "an order in the plugin's scope is released",
           "expect": [
             {
-              "row": "OrderUpdated"
+              "row": "OrderChanged"
             },
             {
               "row": "SetWorkingCondition",
@@ -3849,7 +3840,7 @@
                 "connectivity_instance_id": "<set>",
                 "venue_account_code": "<set>",
                 "quantity": "<set>",
-                "destination": "<set>"
+                "destination_venue_id": "<set>"
               }
             }
           ]
@@ -3876,7 +3867,7 @@
           "given": "its placement is acknowledged and filled at the venue",
           "expect": [
             {
-              "row": "PlacementUpdated"
+              "row": "PlacementChanged"
             },
             {
               "row": "ExecutionRecorded"
@@ -4172,7 +4163,7 @@
               }
             },
             {
-              "row": "PlacementUpdated"
+              "row": "PlacementChanged"
             }
           ]
         },
@@ -4412,7 +4403,7 @@
           "given": "a proposed order in the plugin's scope is to be worked",
           "expect": [
             {
-              "row": "OrderUpdated"
+              "row": "OrderChanged"
             },
             {
               "row": "ReleaseOrder",
@@ -4549,7 +4540,7 @@
           "given": "the prime answers a locate on an account in the plugin's scope",
           "expect": [
             {
-              "row": "LocateUpdated"
+              "row": "LocateChanged"
             }
           ]
         },
@@ -4592,7 +4583,7 @@
           "given": "an order the oms released is placed and filled",
           "expect": [
             {
-              "row": "PlacementUpdated"
+              "row": "PlacementChanged"
             },
             {
               "row": "ExecutionRecorded"
@@ -4711,7 +4702,7 @@
               }
             },
             {
-              "row": "BookingUpdated"
+              "row": "BookingChanged"
             }
           ]
         },
@@ -4799,7 +4790,7 @@
           "given": "an execution in a booked booking is busted before the hand-off",
           "expect": [
             {
-              "row": "BookingUpdated"
+              "row": "BookingChanged"
             },
             {
               "row": "HandOffBooking",
@@ -5177,7 +5168,7 @@
           "given": "an order in the plugin's scope is filled",
           "expect": [
             {
-              "row": "OrderUpdated"
+              "row": "OrderChanged"
             },
             {
               "row": "ExecutionRecorded"
@@ -5364,7 +5355,7 @@
           "given": "the oms hands a booking off to the firm's operations",
           "expect": [
             {
-              "row": "BookingUpdated"
+              "row": "BookingChanged"
             }
           ]
         },
@@ -5649,7 +5640,7 @@
           "given": "an order the plugin proposed is released and filled",
           "expect": [
             {
-              "row": "OrderUpdated"
+              "row": "OrderChanged"
             },
             {
               "row": "ExecutionRecorded"
@@ -5686,7 +5677,7 @@
               }
             },
             {
-              "row": "LocateUpdated"
+              "row": "LocateChanged"
             }
           ]
         },
@@ -5804,7 +5795,7 @@
           "given": "an order the PM proposed is booked to its accounts",
           "expect": [
             {
-              "row": "BookingUpdated"
+              "row": "BookingChanged"
             },
             {
               "row": "ListBookings"
@@ -6242,7 +6233,7 @@
               }
             },
             {
-              "row": "DerivedSeriesUpdated"
+              "row": "DerivedSeriesChanged"
             }
           ]
         },
@@ -6614,7 +6605,7 @@
           "given": "an order in the plugin's scope is filled",
           "expect": [
             {
-              "row": "OrderUpdated"
+              "row": "OrderChanged"
             },
             {
               "row": "ExecutionRecorded"
@@ -6721,7 +6712,7 @@
           "given": "an order is booked to its accounts, and the plugin reports each allocation",
           "expect": [
             {
-              "row": "BookingUpdated"
+              "row": "BookingChanged"
             },
             {
               "row": "ListBookings"
@@ -7089,7 +7080,7 @@
               }
             },
             {
-              "row": "DerivedSeriesUpdated"
+              "row": "DerivedSeriesChanged"
             }
           ]
         },
@@ -8018,7 +8009,7 @@
               }
             },
             {
-              "row": "DerivedSeriesUpdated"
+              "row": "DerivedSeriesChanged"
             }
           ]
         },

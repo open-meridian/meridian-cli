@@ -95,7 +95,7 @@
         "hears": [
           "ReplaceMergedInstrument",
           "AccountAttributeChanged",
-          "PlacementUpdated",
+          "PlacementChanged",
           "ExecutionRecorded",
           "TradingInstructionChanged",
           "EventGroupChanged"
@@ -199,12 +199,12 @@
           "BreakChanged",
           "AccountFiguresRecorded",
           "AccountAttributeChanged",
-          "OrderUpdated",
-          "PlacementUpdated",
+          "OrderChanged",
+          "PlacementChanged",
           "ExecutionRecorded",
           "TradingInstructionChanged",
-          "LocateUpdated",
-          "BookingUpdated",
+          "LocateChanged",
+          "BookingChanged",
           "AlertChanged",
           "PricesRecorded",
           "BarsRecorded",
@@ -213,7 +213,7 @@
           "EventGroupChanged",
           "RatesRecorded",
           "LivenessRecorded",
-          "DerivedSeriesUpdated"
+          "DerivedSeriesChanged"
         ]
       }
     },
@@ -327,7 +327,7 @@
         ],
         "reads": [
           "ResolveIdentifier",
-          "ReadAccountsForLinking",
+          "ListAccounts",
           "ReadCalendar",
           "ComputeDate",
           "ListReplacements",
@@ -522,8 +522,8 @@
         "hears": [
           "ReplaceMergedInstrument",
           "AccountAttributeChanged",
-          "OrderUpdated",
-          "PlacementUpdated",
+          "OrderChanged",
+          "PlacementChanged",
           "ExecutionRecorded",
           "TradingInstructionChanged",
           "ReportVenueCatalogue",
@@ -681,13 +681,13 @@
           "PositionChanged",
           "BreakChanged",
           "AccountAttributeChanged",
-          "OrderUpdated",
-          "PlacementUpdated",
+          "OrderChanged",
+          "PlacementChanged",
           "ExecutionRecorded",
           "TradingInstructionChanged",
-          "LocateUpdated",
+          "LocateChanged",
           "ReportVenueCatalogue",
-          "BookingUpdated",
+          "BookingChanged",
           "AlertChanged",
           "EventGroupChanged",
           "SeriesRecorded"
@@ -781,7 +781,7 @@
         ],
         "hears": [
           "StatementRecorded",
-          "CustodialPositionUpdated",
+          "CustodialPositionChanged",
           "ActivityRecorded",
           "ActivityReResolved",
           "SyncStatusRecorded",
@@ -790,10 +790,10 @@
           "BreakChanged",
           "AccountFiguresRecorded",
           "AccountAttributeChanged",
-          "OrderUpdated",
+          "OrderChanged",
           "ExecutionRecorded",
           "UnplacedFactRecorded",
-          "BookingUpdated",
+          "BookingChanged",
           "AlertChanged",
           "OutcomesRecorded",
           "EventGroupChanged",
@@ -902,11 +902,11 @@
           "BreakChanged",
           "AccountFiguresRecorded",
           "AccountAttributeChanged",
-          "OrderUpdated",
+          "OrderChanged",
           "ExecutionRecorded",
           "TradingInstructionChanged",
-          "LocateUpdated",
-          "BookingUpdated",
+          "LocateChanged",
+          "BookingChanged",
           "PricesRecorded",
           "BarsRecorded",
           "OutcomesRecorded",
@@ -918,7 +918,7 @@
           "LifecycleEventRecorded",
           "FactorsRecorded",
           "SeriesRecorded",
-          "DerivedSeriesUpdated"
+          "DerivedSeriesChanged"
         ]
       }
     },
@@ -1011,9 +1011,9 @@
           "BreakChanged",
           "AccountFiguresRecorded",
           "AccountAttributeChanged",
-          "OrderUpdated",
+          "OrderChanged",
           "ExecutionRecorded",
-          "BookingUpdated",
+          "BookingChanged",
           "AlertChanged",
           "PricesRecorded",
           "BarsRecorded",
@@ -1027,7 +1027,7 @@
           "FilingsRecorded",
           "CorporateActionsRecorded",
           "FactorsRecorded",
-          "DerivedSeriesUpdated"
+          "DerivedSeriesChanged"
         ]
       }
     },
@@ -1205,7 +1205,7 @@
           "CorporateActionsRecorded",
           "FactorsRecorded",
           "SeriesRecorded",
-          "DerivedSeriesUpdated"
+          "DerivedSeriesChanged"
         ]
       }
     },
@@ -1507,11 +1507,11 @@
       "stability": "preview"
     },
     {
-      "name": "BookingUpdated",
+      "name": "BookingChanged",
       "step": "W11.30",
       "title": "Journal each booking act, and publish what changed",
       "kind": "event",
-      "topic": "platform.book.event.booking-updated",
+      "topic": "platform.book.event.booking-changed",
       "roles": {
         "hears": [
           "compliance",
@@ -1621,11 +1621,11 @@
       "stability": "stable"
     },
     {
-      "name": "CustodialPositionUpdated",
+      "name": "CustodialPositionChanged",
       "step": "W2.6",
       "title": "Publish custodial position updates",
       "kind": "event",
-      "topic": "platform.street.event.custodial-position-updated",
+      "topic": "platform.street.event.custodial-position-changed",
       "roles": {
         "hears": [
           "operations"
@@ -1661,11 +1661,11 @@
       "stability": "preview"
     },
     {
-      "name": "DerivedSeriesUpdated",
+      "name": "DerivedSeriesChanged",
       "step": "W12.4",
       "title": "Finish a job later, and read its answer",
       "kind": "event",
-      "topic": "platform.analytics.event.derived-series-updated",
+      "topic": "platform.analytics.event.derived-series-changed",
       "roles": {
         "hears": [
           "compliance",
@@ -1867,6 +1867,19 @@
           "operations",
           "portfolio",
           "reporting"
+        ]
+      },
+      "stability": "stable"
+    },
+    {
+      "name": "ListAccounts",
+      "step": "W6.4",
+      "title": "Link a plugin's external account",
+      "kind": "query",
+      "topic": "platform.config.query.list-accounts",
+      "roles": {
+        "reads": [
+          "custody"
         ]
       },
       "stability": "stable"
@@ -2521,11 +2534,11 @@
       "stability": "preview"
     },
     {
-      "name": "LocateUpdated",
+      "name": "LocateChanged",
       "step": "W11.18",
       "title": "Record a locate and the prime's answer",
       "kind": "event",
-      "topic": "platform.book.event.locate-updated",
+      "topic": "platform.book.event.locate-changed",
       "roles": {
         "hears": [
           "compliance",
@@ -2575,11 +2588,11 @@
       "stability": "preview"
     },
     {
-      "name": "OrderUpdated",
+      "name": "OrderChanged",
       "step": "W11.13",
       "title": "Journal each act, and publish what changed",
       "kind": "event",
-      "topic": "platform.book.event.order-updated",
+      "topic": "platform.book.event.order-changed",
       "roles": {
         "hears": [
           "compliance",
@@ -2623,11 +2636,11 @@
       "stability": "preview"
     },
     {
-      "name": "PlacementUpdated",
+      "name": "PlacementChanged",
       "step": "W11.13",
       "title": "Journal each act, and publish what changed",
       "kind": "event",
-      "topic": "platform.book.event.placement-updated",
+      "topic": "platform.book.event.placement-changed",
       "roles": {
         "hears": [
           "compliance",
@@ -2660,7 +2673,7 @@
       "step": "W12.3",
       "title": "Price a batch",
       "kind": "event",
-      "topic": "platform.analytics.event.price-batch",
+      "topic": "platform.analytics.event.price-batch-requested",
       "roles": {
         "hears": [
           "pricing"
@@ -2788,19 +2801,6 @@
       "stability": "preview"
     },
     {
-      "name": "ReadAccountsForLinking",
-      "step": "W6.4",
-      "title": "Link a plugin's external account",
-      "kind": "query",
-      "topic": "platform.config.query.accounts",
-      "roles": {
-        "reads": [
-          "custody"
-        ]
-      },
-      "stability": "stable"
-    },
-    {
       "name": "ReadAgentOrdersDemoOnly",
       "step": "W11.39",
       "title": "Read whether agents' orders are kept to demo connections",
@@ -2879,7 +2879,7 @@
       "step": "W11.17",
       "title": "Read orders, and an order's history",
       "kind": "query",
-      "topic": "platform.book.query.order-history",
+      "topic": "platform.book.query.read-order-history",
       "roles": {
         "reads": [
           "compliance",
@@ -2934,7 +2934,7 @@
       "step": "W11.20",
       "title": "Publish the venue's catalogue",
       "kind": "query",
-      "topic": "platform.config.query.venue-catalogue",
+      "topic": "platform.config.query.read-venue-catalogue",
       "roles": {
         "reads": [
           "ems",
@@ -3118,7 +3118,7 @@
       "step": "W2.2",
       "title": "Open a holdings statement",
       "kind": "command",
-      "topic": "platform.street.command.record-statement",
+      "topic": "platform.street.command.record-holdings-statement",
       "roles": {
         "publishes": [
           "custody"
@@ -3460,7 +3460,7 @@
       "step": "W2.8",
       "title": "Report the accounts a connection reaches",
       "kind": "event",
-      "topic": "platform.custody.{instance}.event.external-accounts",
+      "topic": "platform.custody.{instance}.event.external-accounts-reported",
       "roles": {
         "publishes": [
           "custody"
@@ -3502,7 +3502,7 @@
       "step": "W3.2",
       "title": "Report an ambiguous resolution",
       "kind": "event",
-      "topic": "platform.reference.event.instrument-missing",
+      "topic": "platform.reference.event.missing-instrument-detected",
       "roles": {
         "publishes": [
           "connectivity",
@@ -3517,7 +3517,7 @@
       "step": "W3.15",
       "title": "Report a venue the deployment does not hold",
       "kind": "event",
-      "topic": "platform.reference.event.venue-missing",
+      "topic": "platform.reference.event.missing-venue-detected",
       "roles": {
         "publishes": [
           "connectivity",
@@ -3557,7 +3557,7 @@
       "step": "W2.1",
       "title": "Observe the brokerage sync state",
       "kind": "event",
-      "topic": "platform.custody.{instance}.event.sync-status",
+      "topic": "platform.custody.{instance}.event.sync-status-reported",
       "roles": {
         "publishes": [
           "custody"
@@ -3583,7 +3583,7 @@
       "step": "W11.20",
       "title": "Publish the venue's catalogue",
       "kind": "event",
-      "topic": "platform.config.event.venue-catalogue",
+      "topic": "platform.config.event.venue-catalogue-reported",
       "roles": {
         "publishes": [
           "connectivity"
@@ -3906,7 +3906,7 @@
       "stability": "stable"
     },
     {
-      "name": "PluginAccess",
+      "name": "ReadPluginAccess",
       "step": "W4.10",
       "title": "Learn who may use the plugin",
       "stability": "stable"
@@ -3924,7 +3924,7 @@
       "stability": "preview"
     },
     {
-      "name": "FiledTickets",
+      "name": "ListFiledTickets",
       "step": "W4.12",
       "title": "A plugin files a ticket, and reads what it filed",
       "stability": "preview"
@@ -3945,6 +3945,42 @@
       "name": "CallAsServiceAccount",
       "step": "W4.15",
       "title": "Call its own act as its role's service account",
+      "stability": "preview"
+    },
+    {
+      "name": "ReadKeptState",
+      "step": "W4.17",
+      "title": "Keep a little state across restarts",
+      "stability": "preview"
+    },
+    {
+      "name": "WriteKeptState",
+      "step": "W4.17",
+      "title": "Keep a little state across restarts",
+      "stability": "preview"
+    },
+    {
+      "name": "DeleteKeptState",
+      "step": "W4.17",
+      "title": "Keep a little state across restarts",
+      "stability": "preview"
+    },
+    {
+      "name": "ListKeptState",
+      "step": "W4.17",
+      "title": "Keep a little state across restarts",
+      "stability": "preview"
+    },
+    {
+      "name": "Now",
+      "step": "W4.18",
+      "title": "Read the deployment's time",
+      "stability": "preview"
+    },
+    {
+      "name": "IssueAgentToken",
+      "step": "W6.19",
+      "title": "A plugin's agent works for the person whose page it serves",
       "stability": "preview"
     },
     {
@@ -4218,7 +4254,7 @@
         },
         {
           "role": "connectivity",
-          "row": "PlacementUpdated",
+          "row": "PlacementChanged",
           "as": "hears",
           "granted": "v22"
         },
@@ -4266,7 +4302,7 @@
         },
         {
           "role": "operations",
-          "row": "CustodialPositionUpdated",
+          "row": "CustodialPositionChanged",
           "as": "hears",
           "granted": "v7"
         },
@@ -4350,7 +4386,7 @@
       "needs": [
         {
           "role": "compliance",
-          "row": "OrderUpdated",
+          "row": "OrderChanged",
           "as": "hears",
           "granted": "v22"
         },
@@ -4362,7 +4398,7 @@
         },
         {
           "role": "compliance",
-          "row": "BookingUpdated",
+          "row": "BookingChanged",
           "as": "hears",
           "granted": "v24"
         },

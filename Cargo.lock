@@ -1432,7 +1432,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "meridian-budget"
 version = "0.1.0"
-source = "git+https://github.com/open-meridian/meridian-core.git?rev=4472c2fb40fb2a0ad6455bae5f79f2a695afe80e#4472c2fb40fb2a0ad6455bae5f79f2a695afe80e"
+source = "git+https://github.com/open-meridian/meridian-core.git?rev=6a2f4f53c4578d2fcee0b2dc6fae7311299bd297#6a2f4f53c4578d2fcee0b2dc6fae7311299bd297"
 dependencies = [
  "libc",
  "tokio",
@@ -1442,7 +1442,7 @@ dependencies = [
 [[package]]
 name = "meridian-bus"
 version = "0.1.0"
-source = "git+https://github.com/open-meridian/meridian-core.git?rev=4472c2fb40fb2a0ad6455bae5f79f2a695afe80e#4472c2fb40fb2a0ad6455bae5f79f2a695afe80e"
+source = "git+https://github.com/open-meridian/meridian-core.git?rev=6a2f4f53c4578d2fcee0b2dc6fae7311299bd297#6a2f4f53c4578d2fcee0b2dc6fae7311299bd297"
 dependencies = [
  "async-nats",
  "futures-util",
@@ -1486,12 +1486,12 @@ dependencies = [
 [[package]]
 name = "meridian-clock"
 version = "0.1.0"
-source = "git+https://github.com/open-meridian/meridian-core.git?rev=4472c2fb40fb2a0ad6455bae5f79f2a695afe80e#4472c2fb40fb2a0ad6455bae5f79f2a695afe80e"
+source = "git+https://github.com/open-meridian/meridian-core.git?rev=6a2f4f53c4578d2fcee0b2dc6fae7311299bd297#6a2f4f53c4578d2fcee0b2dc6fae7311299bd297"
 
 [[package]]
 name = "meridian-conductor"
 version = "0.1.0"
-source = "git+https://github.com/open-meridian/meridian-core.git?rev=4472c2fb40fb2a0ad6455bae5f79f2a695afe80e#4472c2fb40fb2a0ad6455bae5f79f2a695afe80e"
+source = "git+https://github.com/open-meridian/meridian-core.git?rev=6a2f4f53c4578d2fcee0b2dc6fae7311299bd297#6a2f4f53c4578d2fcee0b2dc6fae7311299bd297"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1514,7 +1514,7 @@ dependencies = [
 [[package]]
 name = "meridian-domain"
 version = "0.1.0"
-source = "git+https://github.com/open-meridian/meridian-core.git?rev=4472c2fb40fb2a0ad6455bae5f79f2a695afe80e#4472c2fb40fb2a0ad6455bae5f79f2a695afe80e"
+source = "git+https://github.com/open-meridian/meridian-core.git?rev=6a2f4f53c4578d2fcee0b2dc6fae7311299bd297#6a2f4f53c4578d2fcee0b2dc6fae7311299bd297"
 dependencies = [
  "meridian-pb",
  "prost",
@@ -1525,7 +1525,7 @@ dependencies = [
 [[package]]
 name = "meridian-pb"
 version = "0.1.0"
-source = "git+https://github.com/open-meridian/meridian-schema.git?rev=9f396f9f043fcf69d41685de9b3aaf23df14b5f9#9f396f9f043fcf69d41685de9b3aaf23df14b5f9"
+source = "git+https://github.com/open-meridian/meridian-schema.git?rev=9241fcbbb82eaecc7ed835e3d642dca3665b9ddf#9241fcbbb82eaecc7ed835e3d642dca3665b9ddf"
 dependencies = [
  "prost",
  "tonic",
@@ -1534,7 +1534,7 @@ dependencies = [
 [[package]]
 name = "meridian-symbology"
 version = "0.1.0"
-source = "git+https://github.com/open-meridian/meridian-core.git?rev=4472c2fb40fb2a0ad6455bae5f79f2a695afe80e#4472c2fb40fb2a0ad6455bae5f79f2a695afe80e"
+source = "git+https://github.com/open-meridian/meridian-core.git?rev=6a2f4f53c4578d2fcee0b2dc6fae7311299bd297#6a2f4f53c4578d2fcee0b2dc6fae7311299bd297"
 dependencies = [
  "meridian-domain",
 ]

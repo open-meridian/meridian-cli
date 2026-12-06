@@ -22,7 +22,7 @@ Templates: `meridian/roles/custody/connections.html`, `account_links.html`,
 
 **Figures:** "Connections", "Accounts reached", "Last read" (`figures(...)`).
 
-From contract v20 `read_accounts_for_linking` answers only the accounts the
+From contract v20 `list_accounts` answers only the accounts the
 deployment admin granted this instance, and a link naming another is refused
 (`CommandRefused`, REFUSAL_REASON_ACCOUNT_NOT_LINKABLE): Account links says
 "No accounts granted yet" until there are some.
@@ -151,7 +151,7 @@ class ExternalAccountRead:
 
 @dataclass(frozen=True)
 class AccountRead:
-    """One account granted to this instance, as `read_accounts_for_linking`
+    """One account granted to this instance, as `list_accounts`
     answers it."""
 
     account_id: str
@@ -343,7 +343,7 @@ def account_pages(
 
     async def links_read(request: Request) -> AccountLinksRead:
         held = source()
-        granted = await role().read_accounts_for_linking(acting_for=request.caller.header)
+        granted = await role().list_accounts(acting_for=request.caller.header)
         return AccountLinksRead(
             external_accounts=[held.account(number) for number in held.reached()],
             accounts=[AccountRead(each.account_id, each.name) for each in granted.accounts],
@@ -409,7 +409,7 @@ def account_pages(
                 links_template, LinkRead(link.external_account_id, "", link.new_account_name)
             )
             return answer
-        granted = await role().read_accounts_for_linking(acting_for=request.caller.header)
+        granted = await role().list_accounts(acting_for=request.caller.header)
         names = {each.account_id: each.name for each in granted.accounts}
         if link.account_id and link.account_id not in names:
             pages.refuse(

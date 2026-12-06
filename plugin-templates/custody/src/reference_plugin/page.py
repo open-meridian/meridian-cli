@@ -5,7 +5,7 @@
 - Account links (/links, Manage): `read_account_links`; linking, the act
   `link_account`, posted from the kit's account map. From contract v20 it
   links only to the accounts the deployment admin granted this instance,
-  which `read_accounts_for_linking` answers.
+  which `list_accounts` answers.
 - Statements (/statements, Open and View): `read_statements`, cut to the
   accounts the person may read.
 
@@ -96,7 +96,7 @@ async def account_links(request: meridian.Request) -> meridian.Response:
 
 
 async def _links_read(request: meridian.Request) -> custody.AccountLinksRead:
-    granted = await _role().read_accounts_for_linking(acting_for=request.caller.header)
+    granted = await _role().list_accounts(acting_for=request.caller.header)
     return custody.AccountLinksRead(
         external_accounts=[
             custody.ExternalAccountRead(
@@ -137,7 +137,7 @@ async def check_link_account(request: meridian.Request) -> meridian.Response:
         pages.refuse(
             "the custodian reaches no such account", ("external_account_id", "not reached")
         )
-    granted = await _role().read_accounts_for_linking(acting_for=request.caller.header)
+    granted = await _role().list_accounts(acting_for=request.caller.header)
     names = {each.account_id: each.name for each in granted.accounts}
     if link.account_id not in names:
         pages.refuse("the account is not granted to this plugin", ("account_id", "not granted"))

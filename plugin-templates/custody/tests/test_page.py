@@ -21,8 +21,8 @@ class Sidecar:
     granted: list[ops.AccountRecord] = field(default_factory=list)
     identity = meridian.Identity("reference-1", roles=("custody",))
 
-    async def read_accounts_for_linking(self, **_: object) -> ops.ReadAccountsForLinkingResult:
-        return ops.ReadAccountsForLinkingResult(accounts=self.granted)
+    async def list_accounts(self, **_: object) -> ops.ListAccountsResult:
+        return ops.ListAccountsResult(accounts=self.granted)
 
     async def link_external_account(self, **given: str) -> ops.LinkExternalAccountResult:
         return ops.LinkExternalAccountResult(
