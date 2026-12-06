@@ -115,7 +115,7 @@ async def thinly_described(recorder: Recorder) -> None:
 
 
 async def read_for_linking(recorder: Recorder) -> None:
-    await recorder.read_accounts_for_linking()
+    await recorder.list_accounts()
 
 
 PLAN = {

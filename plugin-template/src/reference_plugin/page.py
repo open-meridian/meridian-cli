@@ -156,7 +156,7 @@ async def _setup(request: meridian.Request, notice: str = "", tone: str = "good"
         # Every account of the deployment's, by name, for the admin to link
         # to: an identity, not data, and read acting for them.
         try:
-            read = await CUSTODY.read_accounts_for_linking(acting_for=request.caller.header)
+            read = await CUSTODY.list_accounts(acting_for=request.caller.header)
             accounts = [
                 {"id": a.account_id, "name": a.name or a.account_id} for a in read.accounts
             ]
@@ -229,7 +229,7 @@ async def check_link_account(request: meridian.Request) -> meridian.Response:
             ("external_account_id", "not reached"),
         )
     if asked.account_id:
-        granted = await CUSTODY.read_accounts_for_linking(acting_for=request.caller.header)
+        granted = await CUSTODY.list_accounts(acting_for=request.caller.header)
         if asked.account_id not in {each.account_id for each in granted.accounts}:
             pages.refuse(
                 "this plugin may not link to the account", ("account_id", "not granted")

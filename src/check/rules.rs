@@ -1363,7 +1363,7 @@ const SUITES_JSON: &str = include_str!("suites.json");
 /// busts, value-date rolls, currencies not stated and disputed outcomes among
 /// them), and from v20 one about a field its source never states
 /// (`about_field`; from v22 a fill's place of execution). Every other case -- the data suite's
-/// `an-asset-that-does-not-resolve` among them -- every plugin of the role passes.
+/// `a-subject-declined` among them -- every plugin of the role passes.
 pub(crate) fn suite_cases(role: &str) -> Vec<(String, bool)> {
     let published: serde_json::Value =
         serde_json::from_str(SUITES_JSON).expect("suites.json reads");
@@ -1387,7 +1387,7 @@ const NOT_PRESENTED: &str = "name in `not_presented` only a case its source neve
     with why: one asserting a closed list's value, one about a kind of data the plugin never \
     publishes or a kind of work it never does (`about`, contract v19, v22 and v29), or one about a field its source never states \
     (`about_field`, contract v20). Every other case every plugin of the role passes -- the data \
-    suite's an-asset-that-does-not-resolve among them -- and the SDK's runner refuses it named";
+    suite's a-subject-declined among them -- and the SDK's runner refuses it named";
 
 /// The cases a test names in a suite's `not_presented`, as string keys of a
 /// dict written there or bound at the top of the test's module, each with

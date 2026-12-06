@@ -60,7 +60,7 @@ and subscribe to comes from the roles `pyproject.toml` declares under
   reports what it reaches (`role.report_external_accounts`, at start and
   when that changes), an admin of the plugin links each on its own Manage
   page (`role.link_external_account(..., acting_for=request.caller.header)`,
-  the accounts offered from `role.read_accounts_for_linking`), and which are
+  the accounts offered from `role.list_accounts`), and which are
   linked is the plugin's account scope (`plugin.account_scope()`, its
   `links`), read rather than kept. The template does exactly this: Setup
   links `reference-1`, and the Accounts page opens a statement for a linked
@@ -94,7 +94,7 @@ and subscribe to comes from the roles `pyproject.toml` declares under
   heartbeat). Build no summary page or tiles of your own; report figures
   only where the plugin has work worth counting.
 - **Hear what the plugin's roles hear with each role class's `on_<row>`
-  methods** (`on_custodial_position_updated`), and keep nothing of it: the SDK
+  methods** (`on_custodial_position_changed`), and keep nothing of it: the SDK
   reads the store on every start and after any gap, loss or broken stream,
   handing what it read on as `heard.caught_up`. A handler sees each change
   once, in order, and no store number. Everything heard and read is within
@@ -434,7 +434,7 @@ no bus call.
 - **Tick with `pages.live`.** It serves the view's snapshot and its event
   stream to the kit's `<om-live>`, the changes conflated to one per row
   every 250 ms. The page never polls.
-- **Book records too.** `OrderUpdated`, `PositionChanged` and the other
+- **Book records too.** `OrderChanged`, `PositionChanged` and the other
   records your roles hear keep a view by entity. A page reads the view, not
   `list_orders` on every request.
 - **Figures worked out from views: `pages.live_values`.** Where a page

@@ -151,7 +151,7 @@ class Pausing(connectivity.Role):
     async def on_trading_instruction_changed(self, heard: object) -> None:
         return None
 
-    async def on_placement_updated(self, heard: object) -> None:
+    async def on_placement_changed(self, heard: object) -> None:
         return None
 
 
@@ -162,11 +162,11 @@ async def sends_on_a_pause(recorder: Recorder) -> None:
             value=ops.TRADING_INSTRUCTION_VALUE_PAUSE,
         )
     )
-    placement = ops.PlacementUpdatedEvent(
+    placement = ops.PlacementChangedEvent(
         placement=ops.Placement(placement_id=PLACEMENT, connectivity_instance_id=INSTANCE)
     )
     recorder.answer("TradingInstructionChanged", lambda _: pause)
-    recorder.answer("PlacementUpdated", lambda _: placement)
+    recorder.answer("PlacementChanged", lambda _: placement)
 
     role = recorder.bind(Pausing())
     await recorder.hear(role)

@@ -673,7 +673,7 @@ publishes be named not presented, with why, and from contract v20 a case
 about a field its source never states (`about_field`). `role-suite` reads
 the cases a test names in `not_presented` against meridian-schema's
 `suites.json`: one no case of the suite has, or one every plugin of the role
-passes -- the data suite's `an-asset-that-does-not-resolve` and the
+passes -- the data suite's `a-subject-declined` and the
 connectivity suite's `cancels-at-the-venue-on-a-stop` among them -- fails it.
 From contract v29 (0.1.58) every read in the suites carries its `about`, so a
 plugin that never makes the read names its case not presented, with why

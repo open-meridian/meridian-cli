@@ -79,8 +79,8 @@ class Sidecar(Recorder):
         )
 
     async def _operate(self, method: Any, params: Any) -> Any:
-        if method == "ReadAccountsForLinking":
-            return ops.ReadAccountsForLinkingResult(
+        if method == "ListAccounts":
+            return ops.ListAccountsResult(
                 accounts=[ops.AccountRecord(account_id="ACC-2", name="Ada's brokerage")]
             )
         if self._refuse is not None:
