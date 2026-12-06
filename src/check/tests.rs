@@ -599,10 +599,10 @@ fn a_plugin_on_sdk_0_34_connecting_itself_keeps_every_rule_as_before() {
     let plugin = Scaffolded::tested("registered-0-34");
     plugin.replace(
         "pyproject.toml",
-        "open-meridian==0.37.2",
+        "open-meridian==0.38.0",
         "open-meridian==0.34.2",
     );
-    plugin.replace("Dockerfile", "plugin-python:0.37.2", "plugin-python:0.34.2");
+    plugin.replace("Dockerfile", "plugin-python:0.38.0", "plugin-python:0.34.2");
     plugin.replace("pyproject.toml", "roles = []", "roles = [\"custody\"]");
     plugin.write(&main_py(), MAIN_0_34);
     let report = plugin.check();
@@ -614,9 +614,9 @@ fn a_plugin_on_sdk_0_34_connecting_itself_keeps_every_rule_as_before() {
     plugin.replace(
         "pyproject.toml",
         "open-meridian==0.34.2",
-        "open-meridian==0.37.2",
+        "open-meridian==0.38.0",
     );
-    plugin.replace("Dockerfile", "plugin-python:0.34.2", "plugin-python:0.37.2");
+    plugin.replace("Dockerfile", "plugin-python:0.34.2", "plugin-python:0.38.0");
     let report = plugin.check();
     assert_eq!(
         failed_rules(&report),
@@ -816,14 +816,14 @@ fn the_sdks_checks_subclassed_are_the_data_suite_run_and_asserted() {
     // Its NOT_PRESENTED is held as a run's not_presented is.
     let plugin = on_the_sdks_checks(
         "data-sdk-checks-named",
-        "    \"the-takers-side-stated\": \"its trades name the maker's side\",\n    \"an-asset-that-does-not-resolve\": \"it resolves none\",\n",
+        "    \"the-takers-side-stated\": \"its trades name the maker's side\",\n    \"a-subject-declined\": \"it declines none\",\n",
     );
     let verified = plugin.check_verified();
     let found = suite_failures(&verified);
     assert_eq!(
         found,
         [(
-            "it names `an-asset-that-does-not-resolve` not presented, a case of the data suite every \
+            "it names `a-subject-declined` not presented, a case of the data suite every \
              plugin of the role passes"
                 .to_string(),
             "tests/venue_cases.py".to_string(),
@@ -911,13 +911,14 @@ fn a_page_answering_the_sdks_record_holds_the_roles_common_fields() {
 #[test]
 fn a_case_not_presented_is_one_the_suite_lets_a_source_never_present() {
     // The data suite's cases about a field (`about_field`, contract v20) may
-    // be named not presented, with why; an-asset-that-does-not-resolve, every
+    // be named not presented, with why, and from contract v31
+    // an-asset-that-does-not-resolve, about source identifiers; a-subject-declined, every
     // data plugin's, may not; nor may a name no case has.
     let plugin = Scaffolded::of_role("data-not-presented", "data");
     plugin.replace(
         "tests/test_suite.py",
         "not_presented=NOT_PRESENTED,",
-        "not_presented={\n        **NOT_PRESENTED,\n        \"the-takers-side-stated\": \"its trades name no side\",\n        \"an-asset-that-does-not-resolve\": \"it resolves none\",\n        \"a-made-up-case\": \"none\",\n    },",
+        "not_presented={\n        **NOT_PRESENTED,\n        \"the-takers-side-stated\": \"its trades name no side\",\n        \"an-asset-that-does-not-resolve\": \"it resolves none\",\n        \"a-subject-declined\": \"it declines none\",\n        \"a-made-up-case\": \"none\",\n    },",
     );
     assert!(plugin.check().passed(), "not verified, it keeps every rule");
     let verified = plugin.check_verified();
@@ -930,7 +931,7 @@ fn a_case_not_presented_is_one_the_suite_lets_a_source_never_present() {
     let line = plugin
         .read("tests/test_suite.py")
         .lines()
-        .position(|line| line.contains("an-asset-that-does-not-resolve\": \"it resolves none"))
+        .position(|line| line.contains("a-subject-declined\": \"it declines none"))
         .unwrap()
         + 1;
     let found: Vec<(&str, usize)> = verified
@@ -942,7 +943,7 @@ fn a_case_not_presented_is_one_the_suite_lets_a_source_never_present() {
         found,
         [
             (
-                "it names `an-asset-that-does-not-resolve` not presented, a case of the data suite \
+                "it names `a-subject-declined` not presented, a case of the data suite \
                  every plugin of the role passes",
                 line
             ),
@@ -998,7 +999,13 @@ fn the_suites_are_suites_jsons() {
     };
     assert_eq!(optional("the-takers-side-stated"), Some(true));
     assert_eq!(optional("a-daily-close"), Some(true), "about closes");
-    assert_eq!(optional("an-asset-that-does-not-resolve"), Some(false));
+    // Contract v31: an-asset-that-does-not-resolve is about source identifiers.
+    assert_eq!(
+        optional("an-asset-that-does-not-resolve"),
+        Some(true),
+        "about source identifiers"
+    );
+    assert_eq!(optional("a-subject-declined"), Some(false));
     // Contract v29 (meridian-schema 1afbd3e): every read carries its `about`,
     // so reads-its-datasets-licences is about datasets.
     assert_eq!(
@@ -1136,12 +1143,13 @@ fn v29s_cases_are_about_what_a_plugin_may_never_touch_and_name_not_presented_is_
         ("connectivity", "sends-nothing-new-on-a-pause"),
         ("custody", "read-accounts-for-linking"),
         ("pricing", "reads-the-batches-waiting-after-a-restart"),
+        ("data", "an-asset-that-does-not-resolve"),
     ] {
         assert_eq!(optional(role, name), Some(true), "{role}: {name}");
     }
     // What no plugin of the role may leave out stays required.
     for (role, name) in [
-        ("data", "an-asset-that-does-not-resolve"),
+        ("data", "a-subject-declined"),
         ("connectivity", "cancels-at-the-venue-on-a-stop"),
         ("custody", "link-a-new-account"),
         ("pricing", "answers-a-batch"),
@@ -2598,10 +2606,10 @@ fn a_plugin_breaking_each_rule_fails_that_rule_alone_where_it_is_broken() {
         (
             "template-shape",
             |p| {
-                p.replace("Dockerfile", "plugin-python:0.37.2", "plugin-python:0.5.0");
+                p.replace("Dockerfile", "plugin-python:0.38.0", "plugin-python:0.5.0");
                 ("Dockerfile".into(), 10)
             },
-            "its base is plugin-python:0.5.0, and pyproject.toml pins open-meridian==0.37.2",
+            "its base is plugin-python:0.5.0, and pyproject.toml pins open-meridian==0.38.0",
         ),
         (
             "tool-meridian",
@@ -4198,11 +4206,11 @@ fn the_advice_for_a_kept_id_is_in_the_shape_of_the_sdk_the_plugin_pins() {
     let advice = |label: &str, pin: Option<&str>| -> String {
         let plugin = Scaffolded::tested(label);
         if let Some(pin) = pin {
-            plugin.replace("pyproject.toml", "open-meridian==0.37.2", pin);
+            plugin.replace("pyproject.toml", "open-meridian==0.38.0", pin);
             let version = pin.trim_start_matches("open-meridian==");
             plugin.replace(
                 "Dockerfile",
-                "plugin-python:0.37.2",
+                "plugin-python:0.38.0",
                 &format!("plugin-python:{version}"),
             );
         }
@@ -4541,10 +4549,10 @@ fn a_plugin_on_an_older_sdk_is_advised_rather_than_failed() {
     let plugin = Scaffolded::tested("docs-older");
     plugin.replace(
         "pyproject.toml",
-        "open-meridian==0.37.2",
+        "open-meridian==0.38.0",
         "open-meridian==0.28.0",
     );
-    plugin.replace("Dockerfile", "plugin-python:0.37.2", "plugin-python:0.28.0");
+    plugin.replace("Dockerfile", "plugin-python:0.38.0", "plugin-python:0.28.0");
     std::fs::remove_dir_all(plugin.path("docs")).unwrap();
     let report = plugin.check();
     assert!(report.passed(), "{}", text(&report));
