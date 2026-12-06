@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.65 - 2026-12-06
 
 ### Changed
+- New plugins start on SDK 0.38.0.
 - `plugin check` holds a plugin to the current role and suite lists, those of the schema the pinned SDK names.
 
 ### Security
