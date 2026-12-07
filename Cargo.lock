@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "meridian-cli"
-version = "0.1.65"
+version = "0.1.66"
 dependencies = [
  "age",
  "async-trait",
