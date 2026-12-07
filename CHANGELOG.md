@@ -5,6 +5,9 @@
 ### Changed
 - New plugins start on SDK 0.38.1.
 
+### Security
+- Updates `serde_json` to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
 ## 0.1.65 - 2026-12-06
 
 ### Changed
