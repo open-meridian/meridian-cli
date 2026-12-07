@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.66 - 2026-12-06
+## 0.1.66 - 2026-12-07
 
 ### Changed
 - New plugins start on SDK 0.38.1.
