@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.67 - 2026-12-08
+
+### Changed
+- `backup` mounts plugin storage in the chart's `storage` container when the chart has one.
+
 ## 0.1.66 - 2026-12-07
 
 ### Changed

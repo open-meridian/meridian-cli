@@ -725,10 +725,42 @@ fn owned_annotations(release: &str, namespace: &str) -> serde_json::Value {
     })
 }
 
+fn backup_container(
+    pod: &mut serde_json::Value,
+) -> Result<&mut serde_json::Map<String, serde_json::Value>, String> {
+    pod["containers"]
+        .get_mut(0)
+        .ok_or("the backup's CronJob runs no container")?
+        .as_object_mut()
+        .ok_or_else(|| "the backup's container is not an object".into())
+}
+
+fn storage_container(pod: &serde_json::Value) -> Option<usize> {
+    pod["initContainers"]
+        .as_array()?
+        .iter()
+        .position(|container| container["name"] == "storage")
+}
+
+fn add_env(
+    container: &mut serde_json::Map<String, serde_json::Value>,
+    added: Vec<serde_json::Value>,
+) -> Result<(), String> {
+    container
+        .entry("env")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .ok_or("the backup's environment is not a list")?
+        .extend(added);
+    Ok(())
+}
+
 /// A Job from the backup's CronJob, as `kubectl create job --from` makes
 /// one, holding its file for `--to` to copy when asked, and with each
 /// plugin's storage claim mounted read-only at /in/storage/<claim> and named
-/// for the script (ruling 828), which holds no right to list them itself.
+/// for the script (ruling 828), which holds no right to list them itself. The
+/// claims go to the chart's `storage` container where it has one, and to the
+/// backup's own container otherwise.
 pub fn job_from(
     cronjob: &serde_json::Value,
     name: &str,
@@ -740,36 +772,34 @@ pub fn job_from(
     if !spec.is_object() {
         return Err("the backup's CronJob has no job template".into());
     }
-    let mut env_added = Vec::new();
+    let pod = &mut spec["template"]["spec"];
+    backup_container(pod)?;
     if hold {
-        env_added.push(serde_json::json!({ "name": "MERIDIAN_BACKUP_HOLD", "value": "1" }));
+        add_env(
+            backup_container(pod)?,
+            vec![serde_json::json!({ "name": "MERIDIAN_BACKUP_HOLD", "value": "1" })],
+        )?;
     }
     if !storage.is_empty() {
         let names: Vec<&str> = storage.iter().map(|claim| claim.name.as_str()).collect();
-        env_added.push(
-            serde_json::json!({ "name": "MERIDIAN_BACKUP_STORAGE", "value": names.join(" ") }),
-        );
-        env_added.push(serde_json::json!({
-            "name": "MERIDIAN_BACKUP_STORAGE_CLAIMS",
-            "value": serde_json::to_string(storage).map_err(|failed| failed.to_string())?,
-        }));
-    }
-    let pod = &mut spec["template"]["spec"];
-    let container = pod["containers"]
-        .get_mut(0)
-        .ok_or("the backup's CronJob runs no container")?
-        .as_object_mut()
-        .ok_or("the backup's container is not an object")?;
-    if !env_added.is_empty() {
-        container
-            .entry("env")
-            .or_insert_with(|| serde_json::json!([]))
-            .as_array_mut()
-            .ok_or("the backup's environment is not a list")?
-            .extend(env_added);
-    }
-    if !storage.is_empty() {
-        let mounts = container
+        let described = serde_json::to_string(storage).map_err(|failed| failed.to_string())?;
+        // A chart that reads plugin storage in its own `storage` container
+        // (as a user of the storage's group, apart from the backup's) gets the
+        // claims there; an older chart reads them in the backup's container.
+        let reader = match storage_container(pod) {
+            Some(index) => pod["initContainers"][index]
+                .as_object_mut()
+                .ok_or("the backup's storage container is not an object")?,
+            None => backup_container(pod)?,
+        };
+        add_env(
+            reader,
+            vec![
+                serde_json::json!({ "name": "MERIDIAN_BACKUP_STORAGE", "value": names.join(" ") }),
+                serde_json::json!({ "name": "MERIDIAN_BACKUP_STORAGE_CLAIMS", "value": described }),
+            ],
+        )?;
+        let mounts = reader
             .entry("volumeMounts")
             .or_insert_with(|| serde_json::json!([]))
             .as_array_mut()
