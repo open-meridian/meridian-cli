@@ -790,6 +790,46 @@ fn a_job_reads_each_plugins_storage_read_only_and_names_it_for_the_script() {
 }
 
 #[test]
+fn a_chart_that_reads_storage_in_its_own_container_gets_the_claims_there() {
+    let cronjob = serde_json::json!({
+        "metadata": { "name": "m-meridian-runtime-backup", "namespace": "ns", "uid": "u-1" },
+        "spec": { "jobTemplate": {
+            "metadata": { "labels": { "meridian.dev/component": "backup" } },
+            "spec": { "template": { "spec": {
+                "initContainers": [ { "name": "storage", "volumeMounts": [ { "name": "work", "mountPath": "/work" } ] } ],
+                "containers": [ { "name": "backup", "env": [], "volumeMounts": [ { "name": "work", "mountPath": "/work" } ] } ],
+                "volumes": [ { "name": "work", "emptyDir": {} } ]
+            } } }
+        } }
+    });
+    let claims = [a_claim("m-meridian-runtime-storage-a", true)];
+    let job = job_from(&cronjob, "m-meridian-runtime-backup-1", true, &claims).unwrap();
+    let pod = &job["spec"]["template"]["spec"];
+    let reader = &pod["initContainers"][0];
+    let env = reader["env"].as_array().unwrap();
+    assert_eq!(
+        env.iter()
+            .map(|e| e["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["MERIDIAN_BACKUP_STORAGE", "MERIDIAN_BACKUP_STORAGE_CLAIMS"]
+    );
+    let mounts = reader["volumeMounts"].as_array().unwrap();
+    assert_eq!(
+        mounts[1]["mountPath"],
+        "/in/storage/m-meridian-runtime-storage-a"
+    );
+    assert_eq!(mounts[1]["readOnly"], true);
+    // The backup's own container holds the hold and nothing of the storage.
+    let backup = &pod["containers"][0];
+    assert_eq!(
+        backup["env"],
+        serde_json::json!([{ "name": "MERIDIAN_BACKUP_HOLD", "value": "1" }])
+    );
+    assert_eq!(backup["volumeMounts"].as_array().unwrap().len(), 1);
+    assert_eq!(pod["volumes"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn a_claim_is_made_again_as_the_launchers_or_the_charts_own() {
     let values: serde_yaml::Value =
         serde_yaml::from_str("pluginStorage: { storageClassName: fast }").unwrap();
