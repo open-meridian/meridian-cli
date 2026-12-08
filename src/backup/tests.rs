@@ -808,7 +808,9 @@ fn a_chart_that_reads_storage_in_its_own_container_gets_the_claims_there() {
     let reader = &pod["initContainers"][0];
     let env = reader["env"].as_array().unwrap();
     assert_eq!(
-        env.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(),
+        env.iter()
+            .map(|e| e["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
         ["MERIDIAN_BACKUP_STORAGE", "MERIDIAN_BACKUP_STORAGE_CLAIMS"]
     );
     let mounts = reader["volumeMounts"].as_array().unwrap();
