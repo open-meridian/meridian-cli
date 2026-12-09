@@ -93,6 +93,28 @@ def _shown(at: datetime | None) -> str:
     return at.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z") if at else ""
 
 
+#: A trading instruction's value as Trading shows it; any other is active.
+_INSTRUCTIONS = {
+    ops.TRADING_INSTRUCTION_VALUE_PAUSE: "pause",
+    ops.TRADING_INSTRUCTION_VALUE_STOP: "stop",
+}
+
+
+def _instruction(trader: Any, code: str) -> str:
+    """The trading instruction in force on an account, by its venue account
+    code, as the `Trader` holds the instructions: the one binding the account
+    its ems mapped the code to, a stop before a pause; on an account mapped
+    to none, one on All accounts or on this instance."""
+    held = trader._scope().venue_account_map
+    accounts = {
+        mapping.account_id
+        for mapping in (held.mappings if held is not None else ())
+        if mapping.connectivity_instance_id == trader.me and mapping.venue_account_code == code
+    } or {""}
+    found = {_INSTRUCTIONS.get(i.value) for a in accounts if (i := trader.in_force(a))}
+    return "stop" if "stop" in found else ("pause" if "pause" in found else "active")
+
+
 def trading_read(
     trader: Any,
     credentials: Sequence[Credential],
@@ -129,6 +151,7 @@ def trading_read(
                     for t, _ in (trader.offered(code) if trader is not None else ())
                 ],
                 mapped=code in mapped,
+                trading_instruction=_instruction(trader, code),
             )
             for code in reached
         ],

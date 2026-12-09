@@ -617,6 +617,83 @@ fn newest_revision<'a>(release: &'a str, namespace: &'a str) -> [&'a str; 8] {
     ]
 }
 
+/// Said where a rollback's wait ends with the broker's JetStream set as
+/// [`stopped_at_the_broker`] sees it.
+const STOPPED_AT_THE_BROKER: &str = "The rollback stopped at the broker: one server is on the \
+     earlier chart and isn't ready, and two still serve. Upgrade again to finish.";
+
+/// Whether the broker's JetStream set (`ha`: `<broker>-jetstream`, its
+/// servers ordered and replaced from the highest) stopped its rollback's
+/// rollout at its first server, among `kubectl get
+/// deployments,statefulsets,replicasets -o json`'s and `kubectl get pods
+/// -o json`'s items: its update not finished, exactly one of its servers
+/// on the template it rolls out (the earlier chart's), running and not
+/// ready, and exactly two on the template it had, ready. As when an
+/// earlier chart's server can't read what a later one's wrote: the rollout
+/// waits on it, and the other two keep serving. False for anything else,
+/// and where the release has no such set.
+fn stopped_at_the_broker(workloads: &str, pods: &str) -> bool {
+    let workloads: Value = serde_json::from_str(workloads).unwrap_or_default();
+    let pods: Value = serde_json::from_str(pods).unwrap_or_default();
+    let items = |listed: &Value| listed["items"].as_array().cloned().unwrap_or_default();
+    items(&workloads)
+        .iter()
+        .filter(|set| {
+            set["kind"] == "StatefulSet"
+                && set["spec"]["selector"]["matchLabels"]["meridian.dev/component"] == "broker"
+                && set["metadata"]["name"]
+                    .as_str()
+                    .is_some_and(|name| name.ends_with("-jetstream"))
+        })
+        .any(|set| {
+            let (current, update) = (
+                set["status"]["currentRevision"]
+                    .as_str()
+                    .unwrap_or_default(),
+                set["status"]["updateRevision"].as_str().unwrap_or_default(),
+            );
+            if current.is_empty() || update.is_empty() || current == update {
+                return false;
+            }
+            let servers: Vec<Value> = items(&pods)
+                .into_iter()
+                .filter(|pod| {
+                    pod["metadata"]["deletionTimestamp"].is_null()
+                        && pod["metadata"]["ownerReferences"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .any(|owner| {
+                                owner["kind"] == "StatefulSet"
+                                    && owner["name"] == set["metadata"]["name"]
+                            })
+                })
+                .collect();
+            let ready = |pod: &Value| {
+                pod["status"]["conditions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|condition| condition["type"] == "Ready" && condition["status"] == "True")
+            };
+            let on = |pod: &Value, revision: &str| {
+                pod["metadata"]["labels"]["controller-revision-hash"] == revision
+            };
+            let replaced = servers
+                .iter()
+                .filter(|pod| on(pod, update))
+                .collect::<Vec<_>>();
+            let serving = servers
+                .iter()
+                .filter(|pod| on(pod, current) && ready(pod))
+                .count();
+            servers.len() == 3
+                && serving == 2
+                && matches!(replaced.as_slice(), [one]
+                    if one["status"]["phase"] == "Running" && !ready(one))
+        })
+}
+
 /// The rollback, then the wait. What it came to, or where it stopped.
 pub async fn apply(
     machine: &dyn Machine,
@@ -703,11 +780,16 @@ pub async fn apply(
     loop {
         // S9: kubectl get jobs; kubectl get deployments; kubectl get statefulsets
         // S9: kubectl get replicasets; kubectl get pods
+        let (listed_jobs, listed_workloads, listed_pods) = (
+            listed(machine, asked, "jobs").await,
+            listed(machine, asked, "deployments,statefulsets,replicasets").await,
+            listed(machine, asked, "pods").await,
+        );
         let now = progress(
             plan.to.revision,
-            &jobs(&listed(machine, asked, "jobs").await),
-            &workloads(&listed(machine, asked, "deployments,statefulsets,replicasets").await),
-            &pods(&listed(machine, asked, "pods").await),
+            &jobs(&listed_jobs),
+            &workloads(&listed_workloads),
+            &pods(&listed_pods),
         );
         if let Some(job) = now.failed {
             return Err(format!(
@@ -720,9 +802,16 @@ pub async fn apply(
             break;
         }
         if Instant::now() >= deadline {
+            // Where the broker's servers say the rollback stopped, as they
+            // are seen now: never assumed from the charts.
+            let stopped = if stopped_at_the_broker(&listed_workloads, &listed_pods) {
+                format!("\n{STOPPED_AT_THE_BROKER}")
+            } else {
+                String::new()
+            };
             return Err(format!(
                 "after {}, still waiting for:\n  - {}\nRevision {made} is applied. `meridian \
-                 status -n {namespace}` says where each component is.",
+                 status -n {namespace}` says where each component is.{stopped}",
                 asked.timeout,
                 now.waiting.join("\n  - ")
             ));

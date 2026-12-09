@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `meridian rollback-deployment` says when a rollback stopped at the broker in the ha profile, with one server on the earlier chart and not ready and two still serving, and to upgrade again to finish.
+
 ## 0.1.67 - 2026-12-08
 
 ### Changed
