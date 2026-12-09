@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """The code-structure rules' checks (standing rules adopted 2026-11-20; each
-repository's CLAUDE.md states them). One copy, the same byte for
-byte in every repository that runs it; standard library only.
+repository's CONTRIBUTING.md states them in full; decisions/038 in
+meridian-design is their record). The copies in core, the SDK and the CLI
+share their common checks, each holding those its repository runs; they are
+not byte for byte the same. Standard library only.
 
     python3 tools/code_structure.py interims [--write]
     python3 tools/code_structure.py pins
     python3 tools/code_structure.py shellouts
-    python3 tools/code_structure.py size
+    python3 tools/code_structure.py size --base <ref>
+    python3 tools/code_structure.py failing-first --base <ref>
     python3 tools/code_structure.py licences
     python3 tools/code_structure.py baselines --base <ref>
     python3 tools/code_structure.py --self-test
@@ -43,9 +46,15 @@ S9  Each kubectl and helm call in the CLI's source names its kind (tool, verb
     listed fails, and so does one listed and not called. A new kind needs
     its reason and a `Baseline-Change:` trailer naming it; the number listed
     with no reason only goes down.
-S2  A hand-written file over 1,500 lines: a new one, or a listed one grown
-    past its baseline, is reported (a warning in v31a; failing from v31b,
-    where growth needs a `Size-Exception:` trailer).
+S2  A hand-written file over 1,500 lines, per change against the merge base
+    with <ref>: a listed one grows only where a line `Size-Exception: <path>:
+    <reason>` in the change's commits names it; a new one, or one crossing
+    the limit, fails with no trailer route. A row names a file over the limit
+    when the rule was adopted, at its figure then or its lowest since; it is
+    the list a `Size-Exception:` may name, and is never raised.
+S7  Every `Failing-First: <file>::<test name>` line in the change names a
+    test found in a file that is there and that the change touches; a fix,
+    a branch whose name starts `fix-` (GITHUB_HEAD_REF in CI), carries one.
 S10 What ships under Apache-2.0 (licence_scan) carries no GPL or AGPL
     licence text; where notice is set, NOTICE ships beside LICENSE.
     Baselines and allowlists change only in a commit with a
@@ -58,6 +67,7 @@ Exit: 0 holds, 1 broken (each finding said), 2 asked wrongly.
 from __future__ import annotations
 
 import fnmatch
+import os
 import re
 import subprocess
 import sys
@@ -735,17 +745,127 @@ def read_size_baseline(root: Path, cfg: dict) -> dict[str, int]:
     return held
 
 
-def check_size(root: Path, cfg: dict) -> list[str]:
+SIZE_EXCEPTION = re.compile(r"^Size-Exception:\s*(\S+?):\s+(\S.*)$")
+
+
+def lines_at(root: Path, rev: str, path: str) -> int | None:
+    """`path`'s lines at `rev`, or None where it is not there (or not text)."""
+    out = subprocess.run(["git", "-C", str(root), "show", f"{rev}:{path}"], capture_output=True)
+    if out.returncode != 0:
+        return None
+    try:
+        return out.stdout.decode("utf-8").count("\n")
+    except UnicodeDecodeError:
+        return None
+
+
+def change_base(root: Path, base: str) -> str | None:
+    """Where this change left `base`: their merge base, or None where `base`
+    is not a commit here."""
+    if not git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"):
+        return None
+    return git(root, "merge-base", base, "HEAD").strip() or None
+
+
+def range_lines(root: Path, base: str, prefix: str) -> list[str]:
+    """Each line of the change's commit messages (`base`..HEAD) that starts
+    with `prefix`."""
+    return [line.strip() for line in git(root, "log", "--format=%B", f"{base}..HEAD").splitlines()
+            if line.strip().startswith(prefix)]
+
+
+def renamed_from(root: Path, since: str) -> dict[str, str]:
+    """Each path at HEAD that a rename since `since` brought, to the path it had."""
+    found = {}
+    for line in git(root, "diff", "-M", "--name-status", since, "HEAD").splitlines():
+        parts = line.split("\t")
+        if parts[0].startswith("R") and len(parts) == 3:
+            found[parts[2]] = parts[1]
+    return found
+
+
+def check_size(root: Path, cfg: dict, base: str) -> tuple[list[str], list[str]]:
+    """S2, per change (decisions/038): against the merge base with `base`, a
+    listed file may grow only where a `Size-Exception: <path>: <reason>` line
+    in the change's commits names it; a new file over the limit, or one that
+    crosses it, has no trailer route. The failures, and a note per row the
+    file has passed, so the gap is seen."""
+    since = change_base(root, base)
+    if since is None:
+        return [f"S2: the base {base} is not a commit here, so what changed cannot be read: fetch it"], []
     held = read_size_baseline(root, cfg)
-    warnings = []
-    for path, lines in sorted(sizes(root, cfg).items()):
-        if path not in held:
-            warnings.append(f"S2: {path} has {lines} lines, over {LIMIT}, and is not in "
+    listed = set(held)
+    was = git(root, "show", f"{since}:{cfg['size_baseline']}")
+    listed |= {l.split("\t")[0] for l in was.splitlines() if l.strip() and not l.startswith("#")}
+    failures, named = [], set()
+    for line in range_lines(root, base, "Size-Exception:"):
+        m = SIZE_EXCEPTION.match(line)
+        if not m:
+            failures.append(f"S2: `{line}` is not `Size-Exception: <path>: <reason>`, one line per file")
+        elif m.group(1) not in listed:
+            failures.append(f"S2: `{line}` names {m.group(1)}, which has no row in {cfg['size_baseline']}; "
+                            "only a listed file may grow, and any other is split")
+        else:
+            named.add(m.group(1))
+    moved = renamed_from(root, since)
+    now = sizes(root, cfg)
+    for path, lines in sorted(now.items()):
+        before = lines_at(root, since, moved.get(path, path))
+        if before is None or before <= LIMIT:
+            how = "is new" if before is None else f"had {before} at the merge base"
+            failures.append(f"S2: {path} has {lines} lines, over {LIMIT}, and {how}: a file under the "
+                            "limit stays under it, with no trailer route; split it")
+        elif path not in held:
+            failures.append(f"S2: {path} has {lines} lines, over {LIMIT}, and is not in "
                             f"{cfg['size_baseline']}: split it")
-        elif lines > held[path]:
-            warnings.append(f"S2: {path} grew from {held[path]} to {lines} lines, over {LIMIT}; "
-                            "from v31b this needs a `Size-Exception:` trailer")
-    return warnings
+        elif lines > before and path not in named:
+            failures.append(f"S2: {path} grew from {before} to {lines} lines in this change, over {LIMIT}; "
+                            f"a line `Size-Exception: {path}: <reason>` in its commits names a growth")
+    notes = [f"S2: {path} has {now[path]} lines today; its row is {row}"
+             for path, row in sorted(held.items()) if now.get(path, 0) > row]
+    return failures, notes
+
+
+# ── S7 ──────────────────────────────────────────────────────────────────────
+
+FAILING_FIRST = re.compile(r"^Failing-First:\s*(\S+?)::([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)(\[[^\]]*\])?$")
+
+
+def branch_of(root: Path) -> str:
+    """The branch this change is on: CI's head ref, else the local branch."""
+    return os.environ.get("GITHUB_HEAD_REF") or git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
+
+
+def check_failing_first(root: Path, base: str, branch: str) -> list[str]:
+    """S7's trailer check (decisions/038): every `Failing-First:` line in the
+    change is `Failing-First: <file>::<test name>`, its file there at the head,
+    the name in it, and the file touched by the change; a fix, a branch named
+    `fix-...`, carries one."""
+    since = change_base(root, base)
+    if since is None:
+        return [f"S7: the base {base} is not a commit here, so what changed cannot be read: fetch it"]
+    touched = set(git(root, "diff", "--name-only", since, "HEAD").split())
+    lines = range_lines(root, base, "Failing-First:")
+    failures = []
+    for line in lines:
+        m = FAILING_FIRST.match(line)
+        if not m:
+            failures.append(f"S7: `{line}` is not `Failing-First: <file>::<test name>`")
+            continue
+        path, test = m.group(1), m.group(2)
+        text = text_of(root, path) if (root / path).is_file() else None
+        if text is None:
+            failures.append(f"S7: `{line}` names {path}, which is not a file here")
+            continue
+        missing = [part for part in test.split("::") if not re.search(rf"\b{re.escape(part)}\b", text)]
+        if missing:
+            failures.append(f"S7: `{line}`: {path} holds no {missing[-1]}")
+        if path not in touched:
+            failures.append(f"S7: `{line}`: this change does not touch {path}, so its test is not the fix's")
+    if branch.startswith("fix-") and not lines:
+        failures.append(f"S7: the branch {branch} is a fix, and no `Failing-First: <file>::<test name>` line "
+                        "in its commits names the test it made pass")
+    return failures
 
 
 # ── S10 ─────────────────────────────────────────────────────────────────────
@@ -886,7 +1006,6 @@ def self_test() -> int:
         expect("S4 holds on a later marker", check_interims(root, cfg, False) == [])
         expect("S9 holds on a named, listed kind; tests not counted", check_shellouts(root, cfg) == [])
         expect("S5 holds on a SHA and a version", check_pins(root, cfg) == [])
-        expect("S2 is quiet at its baseline", check_size(root, cfg) == [])
         expect("S10 holds", check_licences(root, cfg) == [])
 
         write("src/b.rs", "// INTERIM(v31a): due now\n// INTERIM(v40)\n")
@@ -960,14 +1079,6 @@ def self_test() -> int:
         write("Cargo.toml", "")
         write("pyproject.toml", "")
         write(".github/workflows/ci.yml", "")
-
-        write("src/big.py", "x\n" * 1700)
-        write("src/new.py", "x\n" * 1501)
-        found = check_size(root, cfg)
-        expect("S2: a listed file that grew is reported", any("grew from 1600 to 1700" in f for f in found))
-        expect("S2: a new file over the limit is reported", any("src/new.py" in f for f in found))
-        write("gen/huge.py", "x\n" * 5000)
-        expect("S2: a generated file is exempt", not any("gen/huge.py" in f for f in check_size(root, cfg)))
 
         write("src/copied.py", "# SPDX-License-Identifier: AGPL-3.0-or-later\n")
         expect("S10: an AGPL file in an Apache repository fails",
@@ -1061,6 +1172,77 @@ def self_test() -> int:
         move("v32", "sooner")
         expect("S4: a marker brought sooner needs no trailer", check_baselines(root, cfg, "HEAD~1") == [])
 
+        # S2 per change, and S7's trailer, each on a change of its own off `trunk`.
+        subprocess.run(["git", "-C", str(root), "checkout", "-q", "-b", "trunk"], check=True)
+        sized = dict(cfg, size_baseline="tools/size.tsv")
+
+        def change(files: dict[str, str], message: str) -> None:
+            subprocess.run(["git", "-C", str(root), "checkout", "-q", "-B", "change", "trunk"], check=True)
+            for path, text in files.items():
+                write(path, text)
+            subprocess.run(["git", *env, "-C", str(root), "commit", "-qm", message], check=True)
+
+        change({"src/small.py": "x\n"}, "a small change")
+        expect("S2 is quiet on a change that grows nothing over the limit",
+               check_size(root, sized, "trunk")[0] == [])
+        change({"src/big.py": "x\n" * 1601}, "grow it")
+        expect("S2: a listed file that grew with no trailer fails",
+               any("grew from 1600 to 1601" in f for f in check_size(root, sized, "trunk")[0]))
+        change({"src/big.py": "x\n" * 1601}, "grow it\n\nSize-Exception: src/big.py: one more case")
+        expect("S2: a listed file that grew with a trailer naming it holds",
+               check_size(root, sized, "trunk")[0] == [])
+        expect("S2: a row the file has passed is noted", any("its row is 1600" in n for n in
+                                                             check_size(root, sized, "trunk")[1]))
+        change({"src/big.py": "x\n" * 1601, "src/other.py": "x\n"},
+               "grow it\n\nSize-Exception: src/other.py: not the file that grew")
+        found = check_size(root, sized, "trunk")[0]
+        expect("S2: a trailer naming another file does not cover a growth",
+               any("grew from 1600 to 1601" in f for f in found))
+        expect("S2: a trailer naming an unlisted file fails", any("names src/other.py" in f for f in found))
+        change({"src/big.py": "x\n" * 1601}, "grow it\n\nSize-Exception: src/big.py grows by one")
+        expect("S2: a trailer in another form fails",
+               any("is not `Size-Exception: <path>: <reason>`" in f for f in check_size(root, sized, "trunk")[0]))
+        change({"src/new.py": "x\n" * 1501}, "a new file\n\nSize-Exception: src/new.py: big")
+        expect("S2: a new file over the limit fails, trailer or not",
+               any("src/new.py has 1501 lines" in f and "is new" in f for f in check_size(root, sized, "trunk")[0]))
+        change({"src/a_tests.rs": "x\n" * 1501}, "cross it\n\nSize-Exception: src/a_tests.rs: crossed")
+        expect("S2: a file crossing the limit has no trailer route",
+               any("had 1 at the merge base" in f for f in check_size(root, sized, "trunk")[0]))
+        write("gen/huge.py", "x\n" * 5000)
+        subprocess.run(["git", *env, "-C", str(root), "commit", "-qm", "generated"], check=True)
+        expect("S2: a generated file is exempt",
+               not any("gen/huge.py" in f for f in check_size(root, sized, "trunk")[0]))
+        expect("S2: a base that is not there fails rather than passing unread",
+               any("not a commit here" in f for f in check_size(root, sized, "origin/nowhere")[0]))
+
+        test_file = "src/a_tests.rs"
+        change({test_file: "fn keeps_the_fill() {}\n"}, "fix\n\nFailing-First: src/a_tests.rs::keeps_the_fill")
+        expect("S7: a fix naming its test, in a file it touches, holds",
+               check_failing_first(root, "trunk", "fix-the-fill") == [])
+        change({"src/c.rs": "// c\n"}, "fix, no line")
+        expect("S7: a fix with no Failing-First line fails",
+               any("is a fix" in f for f in check_failing_first(root, "trunk", "fix-the-fill")))
+        expect("S7: a change that is not a fix needs no line",
+               check_failing_first(root, "trunk", "the-fill") == [])
+        change({test_file: "fn keeps_the_fill() {}\n"}, "fix\n\nFailing-First: src/a_tests.rs::no_such_test")
+        expect("S7: a line naming a test that isn't there fails",
+               any("holds no no_such_test" in f for f in check_failing_first(root, "trunk", "fix-x")))
+        subprocess.run(["git", "-C", str(root), "checkout", "-q", "trunk"], check=True)
+        write(test_file, "fn keeps_the_fill() {}\n")
+        subprocess.run(["git", *env, "-C", str(root), "commit", "-qm", "the test, on trunk"], check=True)
+        change({"src/c.rs": "// c2\n"}, "fix\n\nFailing-First: src/a_tests.rs::keeps_the_fill")
+        expect("S7: a named test the change doesn't touch fails",
+               any("does not touch src/a_tests.rs" in f for f in check_failing_first(root, "trunk", "fix-x")))
+        change({test_file: "fn t() {}\n"},
+               "fix\n\nFailing-First: coordinator-records/red/finding-1.log (t red at abc)")
+        expect("S7: a line in the old free-text form fails",
+               any("is not `Failing-First: <file>::<test name>`" in f
+                   for f in check_failing_first(root, "trunk", "fix-x")))
+        change({"tests/test_x.py": "class TestFill:\n    def test_kept(self): ...\n"},
+               "fix\n\nFailing-First: tests/test_x.py::TestFill::test_kept[case-1]")
+        expect("S7: a pytest id with its class and case holds",
+               check_failing_first(root, "trunk", "fix-x") == [])
+
     for name in failed:
         print(f"FAIL  {name}", file=sys.stderr)
     if failed:
@@ -1086,10 +1268,15 @@ def main(argv: list[str]) -> int:
     elif command == "shellouts":
         found = check_shellouts(root, cfg)
     elif command == "size":
-        for warning in check_size(root, cfg):
-            print(f"warning: {warning}", file=sys.stderr)
-        print("check-size: reported (a warning until v31b)")
-        return 0
+        if "--base" not in argv:
+            return 2
+        found, notes = check_size(root, cfg, argv[argv.index("--base") + 1])
+        for note in notes:
+            print(note)
+    elif command == "failing-first":
+        if "--base" not in argv:
+            return 2
+        found = check_failing_first(root, argv[argv.index("--base") + 1], branch_of(root))
     elif command == "licences":
         found = check_licences(root, cfg)
     elif command == "baselines":

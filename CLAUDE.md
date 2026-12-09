@@ -32,8 +32,10 @@ the pre-push gate and in CI and is red on a planted violation
   listed with no reason only goes down.
 - **S10 licences by layer:** `make check-licences`. The scaffolds and sdk-roles
   ship in plugins under Apache-2.0: no GPL or AGPL text in them.
-- **S2 file size:** `make check-size` reports a hand-written file over 1,500 lines
-  (a warning in v31a, failing from v31b; growth then needs a `Size-Exception:`
-  trailer).
+- **S2 file size:** `make check-size`. Per change: a listed file grows only
+  with `Size-Exception: <path>: <reason>`; a new file over 1,500 lines, or
+  one crossing it, is split.
+- **S7 a fix names its test:** `make check-failing-first`. A `fix-` branch
+  carries `Failing-First: <file>::<test name>`.
 - A baseline or allowlist changes only in a commit with a `Baseline-Change:`
   trailer saying why (`make check-baselines`); baselines only go down.

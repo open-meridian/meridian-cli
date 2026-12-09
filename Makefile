@@ -10,7 +10,7 @@ DOCKER := DOCKER_BUILDKIT=1 docker
 unexport GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR \
          GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
 
-.PHONY: help e2e-stop-start check-structure check-structure-selftest check-interims check-pins check-licences check-shellouts check-size check-baselines ci-local ci-local-deep ci-stage pre-push pre-push-run build test lint fmt lock install-hooks e2e-up e2e-migrate \
+.PHONY: help e2e-stop-start check-structure check-structure-selftest check-interims check-pins check-licences check-shellouts check-size check-failing-first check-baselines ci-local ci-local-deep ci-stage pre-push pre-push-run build test lint fmt lock install-hooks e2e-up e2e-migrate \
         vendor-template check-vendored-template check-contract check-install check-c-deps check-scaffolds \
         check-fresh-sources smoke-linux \
         ci-mirror-check e2e-authority-macos advisories
@@ -19,7 +19,7 @@ help:
 	@echo "  make pre-push   the fast gate the pre-push hook runs: lint, build, tests, the stages the changed paths select"
 	@echo "  make ci-local   every gate, as CI runs it: optional, for when CI is down"
 	@echo "  make ci-stage STAGE=<gate>  one of CI's gates, as CI runs it (ci-local's: $(CI_STAGES))"
-	@echo "  make check-structure  the code-structure rules: S3, S4, S5, S9, S10, and S2 as a warning"
+	@echo "  make check-structure  the code-structure rules: S2, S3, S4, S5, S7's trailer, S9, S10"
 	@echo "  make build      compile the binary"
 	@echo "  make test       the unit tests: every check against a fake machine"
 	@echo "  make lint       rustfmt --check and clippy with warnings denied"
@@ -140,14 +140,22 @@ ci-mirror-check:
 #       reason in tools/shellout-kinds.tsv.
 #   S10 check-licences: the scaffolds and sdk-roles, which plugins ship under
 #       Apache-2.0, carry no GPL or AGPL text.
-#   S2  check-size: files over 1,500 lines reported, a warning until v31b.
+#   S2  check-size: per change, against the merge base with PRE_PUSH_BASE:
+#       a file over 1,500 lines grows only where a `Size-Exception:
+#       <path>: <reason>` line names it and the path has a row in
+#       tools/size-baseline.tsv; a new file over 1,500, or one crossing it,
+#       fails and is split.
+#   S7  check-failing-first: each `Failing-First: <file>::<test name>`
+#       line names a test that is in a file the change touches; a branch
+#       named `fix-...` carries one.
 #   check-baselines: a baseline or allowlist changes only with a
 #       `Baseline-Change:` trailer, and a ratchet only goes down; an
 #       INTERIM marker moved to a later version needs that trailer naming it,
 #       and so does a new S9 kind, which also gives its reason.
-# tools/code_structure.py is the same in every repository that runs it.
+# tools/code_structure.py shares its common checks with core's and the SDK's
+# copies; each holds those its repository runs.
 check-structure: check-structure-selftest check-interims check-pins check-licences check-shellouts \
-                 check-size check-baselines
+                 check-size check-failing-first check-baselines
 
 check-structure-selftest:
 	@$(PY) tools/code_structure.py --self-test
@@ -165,7 +173,10 @@ check-shellouts:
 	@$(PY) tools/code_structure.py shellouts
 
 check-size:
-	@$(PY) tools/code_structure.py size
+	@$(PY) tools/code_structure.py size --base "$(PRE_PUSH_BASE)"
+
+check-failing-first:
+	@$(PY) tools/code_structure.py failing-first --base "$(PRE_PUSH_BASE)"
 
 check-baselines:
 	@$(PY) tools/code_structure.py baselines --base "$(PRE_PUSH_BASE)"
