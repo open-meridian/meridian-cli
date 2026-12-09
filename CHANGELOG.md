@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-In the ha profile, the broker's servers write JetStream's files as their own user from this release. A rollback to an earlier chart doesn't finish: the first broker server it replaces can't read those files and doesn't become ready, and the other two keep serving on this release's chart. Upgrade again to finish the rollout; the stream then holds everything written before and during the rollback.
-
 ### Added
 - `meridian rollback-deployment` says when a rollback stopped at the broker in the ha profile, with one server on the earlier chart and not ready and two still serving, and to upgrade again to finish.
 
