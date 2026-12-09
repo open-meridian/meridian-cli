@@ -959,3 +959,234 @@ async fn no_launched_credential_reaches_a_refusal_a_failure_or_a_progress_line()
         }
     }
 }
+
+const WORKLOADS: &str = "kubectl get deployments,statefulsets,replicasets -n meridian -l app.kubernetes.io/instance=meridian -o json";
+const PODS: &str = "kubectl get pods -n meridian -l app.kubernetes.io/instance=meridian -o json";
+const BROKER: &str = "meridian-meridian-runtime-broker";
+/// The JetStream set's template before the upgrade and after the rollback:
+/// the earlier chart's.
+const EARLIER: &str = "meridian-meridian-runtime-broker-jetstream-5b7d9c";
+/// The template the upgrade rolled out: the later chart's.
+const LATER: &str = "meridian-meridian-runtime-broker-jetstream-6f9c4a";
+/// The one line a rollback that stopped at the broker ends with.
+const STOPPED_AT_THE_BROKER: &str = "The rollback stopped at the broker: one server is on the \
+     earlier chart and isn't ready, and two still serve. Upgrade again to finish.";
+
+/// A broker StatefulSet as the chart makes it, its rollout as the
+/// controller states it: `updated` of its servers on `update`, the rest on
+/// `current`, `ready` of them ready.
+fn broker_set(name: &str, current: &str, update: &str, updated: u64, ready: u64) -> Value {
+    let mut selected = serde_json::json!(
+        {"app.kubernetes.io/instance": "meridian", "meridian.dev/component": "broker"});
+    if name.ends_with("-jetstream") {
+        selected["meridian.dev/broker-set"] = serde_json::json!(name);
+    }
+    serde_json::json!({
+        "kind": "StatefulSet",
+        "metadata": {"name": name, "generation": 4,
+                     "labels": {"meridian.dev/component": "broker"}},
+        "spec": {"replicas": 3, "selector": {"matchLabels": selected},
+                 "updateStrategy": {"type": "RollingUpdate"},
+                 "template": {"spec": {"containers": [{"name": "nats", "image": "nats:2.10.29"}]}}},
+        "status": {"observedGeneration": 4, "replicas": 3, "readyReplicas": ready,
+                   "updatedReplicas": updated, "currentRevision": current,
+                   "updateRevision": update}
+    })
+}
+
+/// One of a set's servers: its template's revision, its phase, whether it
+/// is ready.
+fn server(set: &str, ordinal: u64, revision: &str, phase: &str, ready: bool) -> Value {
+    serde_json::json!({
+        "metadata": {
+            "name": format!("{set}-{ordinal}"),
+            "labels": {"app.kubernetes.io/instance": "meridian",
+                       "meridian.dev/component": "broker",
+                       "meridian.dev/broker-set": set,
+                       "controller-revision-hash": revision},
+            "ownerReferences": [{"kind": "StatefulSet", "name": set}],
+            "creationTimestamp": "2026-12-08T10:00:00Z"
+        },
+        "spec": {"containers": [{"name": "nats", "image": "nats:2.10.29"}]},
+        "status": {
+            "phase": phase,
+            "conditions": [{"type": "Ready", "status": if ready { "True" } else { "False" },
+                            "lastTransitionTime": "2026-12-08T10:00:00Z"}],
+            "containerStatuses": [{"name": "nats", "restartCount": 0, "ready": ready,
+                                   "state": {"running": {}}}]
+        }
+    })
+}
+
+fn listing(items: Vec<Value>) -> String {
+    serde_json::json!({ "items": items }).to_string()
+}
+
+/// The ha broker as `helm rollback` across a change its earlier chart
+/// can't read leaves it: the highest server replaced on the earlier
+/// chart, running and never ready, the other two on the later chart,
+/// ready and serving.
+fn stopped_at_the_broker() -> (String, String) {
+    let set = format!("{BROKER}-jetstream");
+    (
+        listing(vec![
+            broker_set(BROKER, EARLIER, EARLIER, 1, 1),
+            broker_set(&set, LATER, EARLIER, 1, 2),
+        ]),
+        listing(vec![
+            server(&set, 0, LATER, "Running", true),
+            server(&set, 1, LATER, "Running", true),
+            server(&set, 2, EARLIER, "Running", false),
+        ]),
+    )
+}
+
+/// The rollback applied, then the wait until its time runs out: what it
+/// ended with, and every line it said.
+async fn rolled_back_to(workloads: &str, pods: &str) -> (Result<String, String>, Vec<String>) {
+    let stand = stand()
+        .answering(
+            "helm rollback meridian 12 --namespace meridian --timeout 10m",
+            Ok("Rollback was a success! Happy Helming!"),
+        )
+        .answering_after(
+            1,
+            NEWEST,
+            Ok(r#"[{"revision": 14, "status": "deployed", "chart": "meridian-runtime-0.1.307"}]"#),
+        )
+        .answering(WORKLOADS, Ok(workloads))
+        .answering(PODS, Ok(pods));
+    let plan = check(&stand, &asked(None)).await.unwrap();
+    let pace = Pace {
+        poll: Duration::from_millis(1),
+        timeout: Duration::from_millis(30),
+    };
+    let mut said = Vec::new();
+    let ended = apply(&stand, &asked(None), &plan, &pace, &mut |line: &str| {
+        said.push(line.to_string())
+    })
+    .await;
+    (ended, said)
+}
+
+#[tokio::test]
+async fn a_rollback_that_stopped_at_the_broker_says_so_in_one_line() {
+    let (workloads, pods) = stopped_at_the_broker();
+    let (ended, said) = rolled_back_to(&workloads, &pods).await;
+    let failed = ended.unwrap_err();
+    // It still waited, and says what it waited for; the line is added.
+    assert!(failed.contains("still waiting for"), "{failed}");
+    assert_eq!(
+        failed
+            .lines()
+            .filter(|line| *line == STOPPED_AT_THE_BROKER)
+            .count(),
+        1,
+        "{failed}"
+    );
+    // Said once, at the end: not while it waited.
+    assert!(
+        !said
+            .iter()
+            .any(|line| line.contains("stopped at the broker")),
+        "{said:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_rollback_that_finished_says_nothing_of_the_broker() {
+    let set = format!("{BROKER}-jetstream");
+    let workloads = listing(vec![
+        broker_set(BROKER, EARLIER, EARLIER, 3, 3),
+        broker_set(&set, EARLIER, EARLIER, 3, 3),
+    ]);
+    let pods = listing(vec![
+        server(&set, 0, EARLIER, "Running", true),
+        server(&set, 1, EARLIER, "Running", true),
+        server(&set, 2, EARLIER, "Running", true),
+    ]);
+    let (ended, said) = rolled_back_to(&workloads, &pods).await;
+    let done = ended.unwrap();
+    assert!(done.contains("every component on its template"), "{done}");
+    assert!(!done.contains("stopped at the broker"), "{done}");
+    assert!(
+        !said
+            .iter()
+            .any(|line| line.contains("stopped at the broker")),
+        "{said:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_rollback_without_the_brokers_jetstream_set_says_nothing_of_the_broker() {
+    // Not ha: the broker runs without its JetStream set. Its one server
+    // left on the later chart and not ready still keeps the rollback
+    // waiting, and the wait ends as it always has.
+    let workloads = listing(vec![broker_set(BROKER, LATER, EARLIER, 0, 0)]);
+    let pods = listing(vec![server(BROKER, 0, LATER, "Running", false)]);
+    let (ended, said) = rolled_back_to(&workloads, &pods).await;
+    let failed = ended.unwrap_err();
+    assert!(failed.contains("still waiting for"), "{failed}");
+    assert!(!failed.contains("stopped at the broker"), "{failed}");
+    assert!(
+        !said
+            .iter()
+            .any(|line| line.contains("stopped at the broker")),
+        "{said:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_line_is_said_only_for_the_state_it_describes() {
+    let set = format!("{BROKER}-jetstream");
+    let sets = |updated, ready| {
+        listing(vec![
+            broker_set(BROKER, EARLIER, EARLIER, 1, 1),
+            broker_set(&set, LATER, EARLIER, updated, ready),
+        ])
+    };
+    let unlike = [
+        // The replaced server is still starting: not yet running.
+        (
+            sets(1, 2),
+            listing(vec![
+                server(&set, 0, LATER, "Running", true),
+                server(&set, 1, LATER, "Running", true),
+                server(&set, 2, EARLIER, "Pending", false),
+            ]),
+        ),
+        // One of the two on the later chart isn't ready either.
+        (
+            sets(1, 1),
+            listing(vec![
+                server(&set, 0, LATER, "Running", false),
+                server(&set, 1, LATER, "Running", true),
+                server(&set, 2, EARLIER, "Running", false),
+            ]),
+        ),
+        // Two servers replaced already: the rollout went past the first.
+        (
+            sets(2, 1),
+            listing(vec![
+                server(&set, 0, LATER, "Running", true),
+                server(&set, 1, EARLIER, "Running", false),
+                server(&set, 2, EARLIER, "Running", false),
+            ]),
+        ),
+        // A server not ready on the later chart, none on the earlier one.
+        (
+            sets(0, 2),
+            listing(vec![
+                server(&set, 0, LATER, "Running", true),
+                server(&set, 1, LATER, "Running", true),
+                server(&set, 2, LATER, "Running", false),
+            ]),
+        ),
+    ];
+    for (workloads, pods) in unlike {
+        let (ended, _) = rolled_back_to(&workloads, &pods).await;
+        let failed = ended.unwrap_err();
+        assert!(failed.contains("still waiting for"), "{failed}");
+        assert!(!failed.contains("stopped at the broker"), "{failed}");
+    }
+}
