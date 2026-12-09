@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use super::logs::{is_since, kubectl_since};
 use super::*;
 
 /// A cluster answering kubectl and helm as the test says, each call kept.
