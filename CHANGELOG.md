@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+## 0.1.68 - 2026-12-09
+
 ### Added
 - `meridian rollback-deployment` says when a rollback stopped at the broker in the ha profile, with one server on the earlier chart and not ready and two still serving, and to upgrade again to finish.
+
+### Changed
+- New plugins start on SDK 0.39.0.
 
 ## 0.1.67 - 2026-12-08
 
