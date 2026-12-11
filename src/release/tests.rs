@@ -179,3 +179,83 @@ fn every_request_to_a_deployment_names_this_version() {
     let headers = naming_this_version();
     assert_eq!(headers[VERSION_HEADER], VERSION);
 }
+
+#[test]
+fn the_notices_are_kept_beside_the_binary_by_its_name() {
+    assert_eq!(
+        notices_of(Path::new("/home/ada/.local/bin/meridian")),
+        Path::new("/home/ada/.local/bin/meridian.THIRD_PARTY_NOTICES")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_release_puts_its_notices_beside_the_binary_and_one_without_leaves_none() {
+    let dir = std::env::temp_dir().join(format!("meridian-notices-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("meridian");
+    std::fs::write(&exe, b"old").unwrap();
+    let binary = b"#!/bin/sh\necho 'meridian 9.9.9'\n".to_vec();
+    let with = Release {
+        binary: binary.clone(),
+        notices: Some(b"Third-party notices: the meridian binary".to_vec()),
+    };
+    install(&exe, &with).unwrap();
+    assert_eq!(std::fs::read(&exe).unwrap(), binary);
+    assert_eq!(
+        std::fs::read(dir.join("meridian.THIRD_PARTY_NOTICES")).unwrap(),
+        b"Third-party notices: the meridian binary"
+    );
+    // The binary and its notices, and nothing else beside them.
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    // A release published before its notices were: none left from another.
+    let without = Release {
+        binary: binary.clone(),
+        notices: None,
+    };
+    install(&exe, &without).unwrap();
+    assert!(!dir.join("meridian.THIRD_PARTY_NOTICES").exists());
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    // A release that does not run here: neither the binary nor the notices
+    // are touched.
+    install(&exe, &with).unwrap();
+    let newer = Release {
+        binary: b"#!/bin/sh\nexit 1\n".to_vec(),
+        notices: Some(b"another release's".to_vec()),
+    };
+    assert!(install(&exe, &newer).is_err());
+    assert_eq!(
+        std::fs::read(dir.join("meridian.THIRD_PARTY_NOTICES")).unwrap(),
+        b"Third-party notices: the meridian binary"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn uninstall_lists_and_removes_the_notices_with_the_binary() {
+    let dir = std::env::temp_dir().join(format!("meridian-uninstall-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("meridian");
+    std::fs::write(&exe, b"old").unwrap();
+    assert_eq!(listed(&exe), format!("  {}", exe.display()));
+    std::fs::write(notices_of(&exe), b"notices").unwrap();
+    assert_eq!(
+        listed(&exe),
+        format!(
+            "  {}\n  {}",
+            dir.join("meridian.THIRD_PARTY_NOTICES").display(),
+            exe.display()
+        )
+    );
+    remove(&exe).unwrap();
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    // A binary with no notices beside it goes alone; one already gone is
+    // said.
+    std::fs::write(&exe, b"old").unwrap();
+    remove(&exe).unwrap();
+    let refused = remove(&exe).unwrap_err();
+    assert!(refused.starts_with(&exe.display().to_string()), "{refused}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

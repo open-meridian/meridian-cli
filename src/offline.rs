@@ -277,6 +277,7 @@ pub async fn database(
 // first run made. Until they cover every database (review F, headline 3),
 // each refuses a deployment where a store runs more than one, before it
 // changes anything, rather than restore or back up part of it silently.
+// INTERIM(v32): a store on more than one database is refused by backup, restore and stop, which act on its first alone, until v32 item 11 (restore) covers every database the chart brings
 
 /// The stores in `lake` and `bor` that run more than one database, with
 /// how many, as the workloads listed show them: a store member's

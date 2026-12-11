@@ -2,9 +2,11 @@
 
 Serves what the install script and `meridian upgrade` ask GitHub for, and no
 more: /releases/latest redirecting to a tag, and each binary and its
-.sha256 under /releases/download/<tag>/. v9.9.9 is the latest and whole;
-v6.6.6's checksums are wrong; v7.7.7's binaries are whole but do not run on
-this system, as one built for a newer macOS than the machine's is refused.
+.sha256 under /releases/download/<tag>/, and its third-party notices.
+v9.9.9 is the latest and whole; v8.8.8 is whole and from before the notices
+were published, so it has none; v6.6.6's checksums are wrong; v7.7.7's
+binaries are whole but do not run on this system, as one built for a newer
+macOS than the machine's is refused.
 Each other binary is a script saying which release and target it is, or,
 asked `authority trust` as the install script asks it on macOS, what it was
 asked and whether its input is a terminal.
@@ -22,7 +24,7 @@ TARGETS = [
     "x86_64-apple-darwin",
 ]
 FILES = {}
-for tag in ("v9.9.9", "v6.6.6", "v7.7.7"):
+for tag in ("v9.9.9", "v8.8.8", "v6.6.6", "v7.7.7"):
     for target in TARGETS:
         body = (
             "#!/bin/sh\n"
@@ -45,6 +47,10 @@ for tag in ("v9.9.9", "v6.6.6", "v7.7.7"):
         FILES[f"/releases/download/{tag}/{name}"] = body
         # As the release workflow writes it: the file name after the hash.
         FILES[f"/releases/download/{tag}/{name}.sha256"] = f"{digest}  {name}\n".encode()
+        if tag != "v8.8.8":
+            FILES[f"/releases/download/{tag}/{name}.THIRD_PARTY_NOTICES"] = (
+                f"Third-party notices: the meridian binary for {target}, {tag}\n".encode()
+            )
 
 
 class Releases(http.server.BaseHTTPRequestHandler):

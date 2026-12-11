@@ -108,6 +108,33 @@ jobs:
           # downloaded and `shasum -a 256 -c` works beside it.
           cd dist && shasum -a 256 meridian-${{ matrix.target }} > meridian-${{ matrix.target }}.sha256
 
+      # Its third-party notices (S10; tools/notices/generate.sh), generated
+      # from Cargo.lock for this target by the toolchain that built it, and
+      # published beside the binary as meridian-<target>.THIRD_PARTY_NOTICES,
+      # which install.sh puts beside meridian. cargo-about at meridian-core's
+      # pinned release, checked against its published digest; `make
+      # check-notices` generates them the same way for a Linux target.
+      - name: Its third-party notices
+        env:
+          TARGET: ${{ matrix.target }}
+          RUSTUP_TOOLCHAIN: "1.90"
+          CARGO_ABOUT_VERSION: 0.9.3
+        run: |
+          case "$RUNNER_OS/$RUNNER_ARCH" in
+            Linux/X64) about=x86_64-unknown-linux-musl; sum=3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4 ;;
+            Linux/ARM64) about=aarch64-unknown-linux-musl; sum=eb4d9ff6ebd2518152a8308729431a04b3836e71d2bd5ead7aea69f91a71162e ;;
+            macOS/ARM64) about=aarch64-apple-darwin; sum=45520df8680978a6e7c4023ace0e3f311c73efc208cd68e5a7f4ed4822fa0349 ;;
+            *) echo "no cargo-about release is named for $RUNNER_OS/$RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/about.tgz" \
+            "https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-${about}.tar.gz"
+          echo "$sum  $RUNNER_TEMP/about.tgz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/about"
+          tar -xzf "$RUNNER_TEMP/about.tgz" -C "$RUNNER_TEMP/about" --strip-components 1
+          PATH="$RUNNER_TEMP/about:$PATH" tools/notices/generate.sh \
+            "dist/meridian-$TARGET.THIRD_PARTY_NOTICES" \
+            "Third-party notices: the meridian binary for $TARGET" "$TARGET" meridian
+
       - name: It runs, and says what it is
         if: matrix.target != 'x86_64-apple-darwin'
         run: dist/meridian-${{ matrix.target }} --version

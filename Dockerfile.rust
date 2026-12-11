@@ -57,10 +57,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # Published vulnerabilities in anything the CLI links, from the RustSec
 # advisory database, read fresh on every run (`make advisories` never takes
-# this stage from the cache). A prebuilt cargo-deny at a pinned release, the
-# one meridian-core's gate uses, rather than `cargo install`, which would
-# compile it every time the cache is cold. deny.toml says what is checked and
-# records every exception with its reason.
+# this stage from the cache), and the licences its crates carry (S10:
+# deny.toml's [licenses] allow-list). A prebuilt cargo-deny at a pinned
+# release, the one meridian-core's gate uses, rather than `cargo install`,
+# which would compile it every time the cache is cold. deny.toml says what is
+# checked and records every exception with its reason.
 FROM base AS advisories
 ARG CARGO_DENY_VERSION=0.20.2
 ARG TARGETARCH
@@ -78,7 +79,7 @@ RUN case "${TARGETARCH}" in \
 COPY deny.toml ./
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo deny --locked check advisories
+    cargo deny --locked check advisories licenses
 
 # spec/the-cli, requirement 2: aws-lc-rs is the one dependency that compiles C,
 # on any target. What builds C does it through cc, cmake or pkg-config, so a
@@ -132,6 +133,42 @@ FROM scratch AS release-musl-binary
 COPY --from=release-musl /meridian /meridian
 COPY --from=release-musl /target /target
 
+# The release binary's third-party notices (S10; tools/notices/generate.sh),
+# generated as release.yaml's build job generates them beside each target's
+# binary, here for this machine's Linux target: `make check-notices`.
+# cargo-about at meridian-core's pinned release, checked against its
+# published digest. The file is taken out by `docker build --output` from the
+# stage after.
+FROM release-musl AS notices
+ARG TARGETARCH
+ARG CARGO_ABOUT_VERSION=0.9.3
+ARG CARGO_ABOUT_SHA256_AMD64=3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
+ARG CARGO_ABOUT_SHA256_ARM64=eb4d9ff6ebd2518152a8308729431a04b3836e71d2bd5ead7aea69f91a71162e
+RUN case "${TARGETARCH}" in \
+      amd64) ARCH=x86_64; SUM="${CARGO_ABOUT_SHA256_AMD64}" ;; \
+      arm64) ARCH=aarch64; SUM="${CARGO_ABOUT_SHA256_ARM64}" ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+ && apt-get update && apt-get install -y --no-install-recommends curl jq && rm -rf /var/lib/apt/lists/* \
+ && curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 300 -o /tmp/about.tgz \
+      "https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-${ARCH}-unknown-linux-musl.tar.gz" \
+ && echo "${SUM}  /tmp/about.tgz" | sha256sum -c - \
+ && tar -xzf /tmp/about.tgz -C /tmp \
+ && mv /tmp/cargo-about-*/cargo-about /usr/local/bin/cargo-about \
+ && rm -rf /tmp/about.tgz /tmp/cargo-about-*
+COPY tools/notices/ tools/notices/
+COPY tests/notices/ tests/notices/
+RUN sh tests/notices/run.sh tools/notices/rust-std-licences.sh
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    T="$(cat /target)" \
+ && tools/notices/generate.sh /notices/THIRD_PARTY_NOTICES \
+      "Third-party notices: the meridian binary for $T" "$T" meridian
+
+FROM scratch AS notices-file
+COPY --from=notices /notices/THIRD_PARTY_NOTICES /THIRD_PARTY_NOTICES
+COPY --from=notices /target /target
+
 # The install script, `meridian upgrade` and `uninstall`, against a stand-in
 # for GitHub's releases (tests/install). The real binary, from `release`, is
 # the one upgraded and uninstalled; tester is somebody who cannot write where
@@ -155,6 +192,8 @@ COPY tests/smoke/ /w/smoke/
 RUN shellcheck --shell=sh /w/smoke/run.sh /w/smoke/stub/kubectl /w/smoke/stub/helm
 COPY tools/fresh-sources.sh tests/fresh-sources/run.sh /w/fresh-sources/
 RUN shellcheck --shell=sh /w/fresh-sources/fresh-sources.sh /w/fresh-sources/run.sh
+COPY tools/notices/rust-std-licences.sh tests/notices/run.sh /w/notices/
+RUN shellcheck --shell=sh /w/notices/rust-std-licences.sh /w/notices/run.sh
 # The macOS trust test (`make e2e-authority-macos`), which only a Mac runs,
 # held to shellcheck here all the same.
 COPY tests/authority-macos/run.sh /w/authority-macos/run.sh
