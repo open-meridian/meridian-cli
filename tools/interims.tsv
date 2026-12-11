@@ -1,2 +1,3 @@
-# Interims (S4), generated from the INTERIM(vNN) markers by `tools/code_structure.py interims --write`. Roadmap version: v31a.
+# Interims (S4), generated from the INTERIM(vNN) markers by `tools/code_structure.py interims --write`. Roadmap version: v31b.
 # version	place	reason
+v32	src/offline.rs:280	a store on more than one database is refused by backup, restore and stop, which act on its first alone, until v32 item 11 (restore) covers every database the chart brings

@@ -11,7 +11,7 @@ unexport GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR \
          GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
 
 .PHONY: help e2e-stop-start check-structure check-structure-selftest check-interims check-pins check-licences check-shellouts check-size check-failing-first check-baselines ci-local ci-local-deep ci-stage pre-push pre-push-run build test lint fmt lock install-hooks e2e-up e2e-migrate \
-        vendor-template check-vendored-template check-contract check-install check-c-deps check-scaffolds \
+        vendor-template check-vendored-template check-contract check-install check-c-deps check-notices check-scaffolds \
         check-fresh-sources smoke-linux \
         ci-mirror-check e2e-authority-macos advisories
 
@@ -25,6 +25,7 @@ help:
 	@echo "  make lint       rustfmt --check and clippy with warnings denied"
 	@echo "  make advisories  no published vulnerability (RustSec) reaches the binary unexplained"
 	@echo "  make check-c-deps  aws-lc-sys is the only crate that compiles C (spec/the-cli, req. 2)"
+	@echo "  make check-notices  the release binary's third-party notices, generated for this machine's Linux target"
 	@echo "  make check-fresh-sources  the target cache's wrapper gives each source the time its content was first seen"
 	@echo "  make check-install  the install script, upgrade and uninstall, against stand-in releases"
 	@echo "  make check-scaffolds  each scaffold plugin new writes, its tests and suite run, a float and a send on a pause caught"
@@ -42,7 +43,7 @@ help:
 # it (accepted 2026-11-07, superseding ruling 1075's full local gate); here it
 # is the optional full run, for when CI is down.
 ci-local: ci-mirror-check check-structure check-contract advisories build test lint smoke-linux \
-          check-c-deps check-fresh-sources check-install check-scaffolds e2e-stop-start
+          check-c-deps check-notices check-fresh-sources check-install check-scaffolds e2e-stop-start
 	@echo
 	@echo "ci-local: GREEN"
 
@@ -52,7 +53,7 @@ ci-local-deep: ci-local
 # with this before pushing again, rather than rerunning CI until it is green.
 # ci-local's prerequisites, the same list (ci-mirror-check reads that line).
 CI_STAGES := ci-mirror-check check-structure check-contract advisories build test lint smoke-linux \
-          check-c-deps check-fresh-sources check-install check-scaffolds e2e-stop-start
+          check-c-deps check-notices check-fresh-sources check-install check-scaffolds e2e-stop-start
 ci-stage:
 	@case " $(CI_STAGES) " in *" $(STAGE) "*) ;; \
 		*) echo "ci-stage: STAGE is one of CI's gates: $(CI_STAGES)" >&2; exit 2;; esac
@@ -69,20 +70,22 @@ ci-stage:
 #   vendored     check-contract: the scaffolds are the SDK's, the role and
 #                suite lists the schema's it pins
 #   c-deps       check-c-deps: aws-lc-sys alone compiles C
+#   notices      check-notices: the release binary's third-party notices
 #   fresh        check-fresh-sources: the target cache's wrapper
 #   install      check-install: the install script, upgrade and uninstall
 #   scaffolds    check-scaffolds: each scaffold made by the release binary
 #   smoke        smoke-linux: the static binary on each supported system
 PRE_PUSH_BASE ?= origin/main
 PRE_PUSH_ALWAYS := checks
-PRE_PUSH_ORDER := checks rust vendored c-deps fresh install scaffolds smoke
+PRE_PUSH_ORDER := checks rust vendored c-deps notices fresh install scaffolds smoke
 PRE_PUSH_MAP := \
 	src/*=rust \
 	tests/*=rust \
 	build.rs=rust \
-	Cargo.toml=rust,c-deps \
-	Cargo.lock=rust,c-deps \
-	Dockerfile.rust=rust,c-deps,fresh,install,scaffolds,smoke \
+	Cargo.toml=rust,c-deps,notices \
+	Cargo.lock=rust,c-deps,notices \
+	Dockerfile.rust=rust,c-deps,notices,fresh,install,scaffolds,smoke \
+	tools/notices/*=notices \
 	plugin-template/*=rust,vendored,scaffolds \
 	plugin-templates/*=rust,vendored,scaffolds \
 	sdk-roles/*=rust,vendored,scaffolds \
@@ -113,6 +116,7 @@ pre-push-checks: ci-mirror-check check-structure advisories
 pre-push-rust: lint build test
 pre-push-vendored: check-contract
 pre-push-c-deps: check-c-deps
+pre-push-notices: check-notices
 pre-push-fresh: check-fresh-sources
 pre-push-install: check-install
 pre-push-scaffolds: check-scaffolds
@@ -307,25 +311,55 @@ lint:
 
 # Published vulnerabilities in anything the binary links, as meridian-core's
 # gate checks them: cargo-deny at the same release against the RustSec
-# database, with deny.toml naming every exception and its reason. The stage is
-# never taken from the cache, so each run reads the database as it is now and
-# an advisory published after the last run of an unchanged Cargo.lock is
-# still found. A failure names each advisory found, with its title.
+# database, with deny.toml naming every exception and its reason; and the
+# licences its crates carry (S10: deny.toml's [licenses] allow-list). The
+# stage is never taken from the cache, so each run reads the database as it is
+# now and an advisory published after the last run of an unchanged Cargo.lock
+# is still found. A failure says which it is: each advisory found, with its
+# title, or the crate whose licence is not allowed (cargo-deny's
+# error[rejected] or [unlicensed]).
 advisories:
 	@out=$$($(DOCKER) build -f Dockerfile.rust --target advisories --no-cache-filter advisories --progress=plain . 2>&1) \
-		|| { echo "advisories FAILED: a published vulnerability reaches this binary:" >&2; \
-		     printf '%s\n' "$$out" \
-		       | sed -n -e 's/.*error\[[a-z-]*\]: /title /p' -e 's/.* ID: \(RUSTSEC-[0-9-]*\).*/id \1/p' \
-		       | awk '$$1 == "title" { sub(/^title /, ""); t = $$0; next } $$1 == "id" && !seen[$$2]++ { print "  " $$2 ": " t }' >&2; \
-		     echo "See it with:" >&2; \
-		     echo "  DOCKER_BUILDKIT=1 docker build -f Dockerfile.rust --target advisories --no-cache-filter advisories --progress=plain ." >&2; exit 1; }
-	@echo "advisories OK: no published vulnerability reaches the binary unexplained"
+		&& { echo "advisories OK: no published vulnerability reaches the binary unexplained, and every crate's licence is on deny.toml's list"; exit 0; }; \
+	if printf '%s\n' "$$out" | grep -qE 'error\[(rejected|unlicensed)\]'; then \
+		echo "advisories FAILED: a crate's licence is not on deny.toml's [licenses] allow-list (S10); read it, then add it there with its reason:" >&2; \
+		printf '%s\n' "$$out" | grep -A3 -E 'error\[(rejected|unlicensed)\]' | grep -oE 'error\[[a-z]+\]: .*|[^ /]+/Cargo.toml|license = .*' | sort -u | cut -c1-200 >&2; \
+	else \
+		echo "advisories FAILED: a published vulnerability reaches this binary:" >&2; \
+		printf '%s\n' "$$out" \
+		  | sed -n -e 's/.*error\[[a-z-]*\]: /title /p' -e 's/.* ID: \(RUSTSEC-[0-9-]*\).*/id \1/p' \
+		  | awk '$$1 == "title" { sub(/^title /, ""); t = $$0; next } $$1 == "id" && !seen[$$2]++ { print "  " $$2 ": " t }' >&2; \
+	fi; \
+	echo "See it with:" >&2; \
+	echo "  DOCKER_BUILDKIT=1 docker build -f Dockerfile.rust --target advisories --no-cache-filter advisories --progress=plain ." >&2; \
+	exit 1
 
 check-c-deps:
 	@$(DOCKER) build -f Dockerfile.rust --target c-deps . >/dev/null 2>&1 \
 		|| { echo "check-c-deps FAILED; see which crate with:" >&2; \
 		     echo "  DOCKER_BUILDKIT=1 docker build -f Dockerfile.rust --target c-deps --progress=plain ." >&2; exit 1; }
 	@echo "check-c-deps OK: aws-lc-sys is the only crate that compiles C"
+
+# The release binary's third-party notices (S10; tools/notices/generate.sh),
+# generated from Cargo.lock for this machine's Linux target as release.yaml's
+# build job generates them for each target and publishes them beside its
+# binary: the file names the binary, lists its crates, and carries the Rust
+# standard library's notices and musl's.
+check-notices:
+	@grep -q 'tools/notices/generate.sh' .github/workflows/release.yaml \
+		|| { echo "check-notices FAILED: release.yaml does not generate the notices it publishes" >&2; exit 1; }
+	@$(DOCKER) build -f Dockerfile.rust --target notices-file --output type=local,dest=target/notices . >/dev/null 2>&1 \
+		|| { echo "check-notices FAILED: the notices were not generated; see why with:" >&2; \
+		     echo "  DOCKER_BUILDKIT=1 docker build -f Dockerfile.rust --target notices-file --output type=local,dest=target/notices --progress=plain ." >&2; exit 1; }
+	@f=target/notices/THIRD_PARTY_NOTICES; t="$$(cat target/notices/target)"; \
+	 [ "$$(head -n 1 $$f)" = "Third-party notices: the meridian binary for $$t" ] \
+		|| { echo "check-notices FAILED: $$f begins '$$(head -n 1 $$f)', not naming the binary for $$t" >&2; exit 1; }; \
+	 count=$$(sed -nE 's/^Crates \(([0-9]+)\):$$/\1/p' $$f); \
+	 [ "$${count:-0}" -gt 0 ] || { echo "check-notices FAILED: $$f lists no crate" >&2; exit 1; }; \
+	 for part in '^rust-std [0-9.]*: COPYRIGHT-library.html$$' '^musl [0-9.]*: COPYRIGHT, from its source release' '^aws-lc-sys [0-9.]*: aws-lc/NOTICE'; do \
+		grep -qE "$$part" $$f || { echo "check-notices FAILED: $$f carries no '$$part'" >&2; exit 1; }; \
+	 done; \
+	 echo "check-notices OK: the notices of meridian for $$t: $$count crates, the Rust standard library's and musl's"
 
 # tools/fresh-sources.sh (core's, ruling 934), which every cargo run against
 # the shared target cache goes through: held to what it promises.

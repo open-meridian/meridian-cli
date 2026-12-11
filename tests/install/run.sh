@@ -42,6 +42,11 @@ check "$(holds "$("/tmp/latest/meridian" --version 2>&1)" "meridian 9.9.9")" "an
 check "$(holds "$said" "/tmp/latest is not on your PATH")" "and says how to put it on PATH"
 check "$([ "$(stat -c %a /tmp/latest/meridian)" = 755 ] && echo 0 || echo 1)" "executable by anybody, written by its owner"
 check "$([ -z "$(find /tmp/latest -name '.meridian-*')" ] && echo 0 || echo 1)" "nothing left beside it"
+check "$(holds "$(cat /tmp/latest/meridian.THIRD_PARTY_NOTICES 2>&1)" ", v9.9.9")" "its third-party notices are beside it: $(cat /tmp/latest/meridian.THIRD_PARTY_NOTICES 2>&1)"
+
+said="$(MERIDIAN_RELEASES="$RELEASES" MERIDIAN_INSTALL_DIR=/tmp/latest MERIDIAN_VERSION=8.8.8 sh "$SCRIPT" 2>&1)"
+status=$?
+check "$([ $status = 0 ] && [ ! -e /tmp/latest/meridian.THIRD_PARTY_NOTICES ] && echo 0 || echo 1)" "a release from before the notices installs, and leaves no other release's notices: $said"
 
 said="$(MERIDIAN_RELEASES="$RELEASES" MERIDIAN_INSTALL_DIR=/tmp/named MERIDIAN_VERSION=9.9.9 sh "$SCRIPT" 2>&1)"
 status=$?
@@ -129,6 +134,7 @@ said="$(MERIDIAN_RELEASES="$RELEASES" /tmp/u/meridian upgrade 2>&1)"
 status=$?
 check $status "upgrade fetches the latest: $said"
 check "$(holds "$(/tmp/u/meridian --version 2>&1)" "meridian 9.9.9")" "and it is the binary now: $(/tmp/u/meridian --version 2>&1)"
+check "$(holds "$(cat /tmp/u/meridian.THIRD_PARTY_NOTICES 2>&1)" ", v9.9.9")" "and its third-party notices are beside it: $(cat /tmp/u/meridian.THIRD_PARTY_NOTICES 2>&1)"
 
 # ── meridian uninstall ────────────────────────────────────────────────────
 
@@ -156,15 +162,18 @@ check "$([ ! -e /tmp/config/meridian/authority/node-extra-ca-certs.pem ] && echo
 said="$(/tmp/v/meridian authority 2>&1)"
 check "$(holds "$said" "The Claude app, like any app on Node, reads NODE_EXTRA_CA_CERTS")" "authority says what the Claude app reads"
 
+printf 'notices\n' >/tmp/v/meridian.THIRD_PARTY_NOTICES
 said="$(/tmp/v/meridian uninstall </dev/null 2>&1)"
 status=$?
 check "$([ $status != 0 ] && [ -e /tmp/v/meridian ] && [ -e /tmp/config/meridian/sessions/127.0.0.1_9.json ] && echo 0 || echo 1)" "with nobody to ask and no --yes, nothing is removed"
 check "$(holds "$said" "the session an older meridian kept for http://127.0.0.1:9, forgotten here")" "and it listed the older session it would forget"
+check "$(holds "$said" "/tmp/v/meridian.THIRD_PARTY_NOTICES")" "and the notices beside the binary"
 
 said="$(/tmp/v/meridian uninstall --yes 2>&1)"
 status=$?
 check $status "uninstall --yes: $said"
 check "$([ ! -e /tmp/v/meridian ] && echo 0 || echo 1)" "the binary is gone"
+check "$([ ! -e /tmp/v/meridian.THIRD_PARTY_NOTICES ] && echo 0 || echo 1)" "and its notices"
 check "$([ ! -e /tmp/config/meridian ] && echo 0 || echo 1)" "and every session with it, and its directory"
 check "$(holds "$said" "remove the NODE_EXTRA_CA_CERTS line")" "the authority goes, with the command that stops naming it to apps"
 check "$(holds "$said" "Forgotten the session an older meridian kept for http://127.0.0.1:9.")" "an older meridian's session is forgotten here, and said"

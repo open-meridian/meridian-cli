@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Each release publishes the third-party notices of each binary beside it, and the install script, `upgrade` and `uninstall` keep them beside `meridian`.
+
 ## 0.1.68 - 2026-12-09
 
 ### Added

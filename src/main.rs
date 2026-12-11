@@ -3001,8 +3001,8 @@ async fn upgraded(arguments: &Arguments) -> Result<String, String> {
     // Before anything is fetched: a directory it cannot write is said now,
     // not after a download.
     release::writable(exe.parent().ok_or("this binary is in no directory")?)?;
-    let bytes = release::download(&base, &tag).await?;
-    release::replace(&exe, &bytes)?;
+    let got = release::download(&base, &tag).await?;
+    release::install(&exe, &got)?;
     let direction = match release::compare(&tag, now) {
         std::cmp::Ordering::Less => "down",
         _ => "up",
@@ -3070,7 +3070,7 @@ async fn uninstall_command(arguments: &Arguments) -> i32 {
             dir.display()
         );
     }
-    println!("  {}", exe.display());
+    println!("{}", release::listed(&exe));
     if !arguments.set("--yes") && !approved("Remove them?") {
         eprintln!("meridian uninstall: not approved, so nothing was removed. Where there is no terminal to ask at, --yes approves");
         return 1;
@@ -3115,8 +3115,8 @@ async fn uninstall_command(arguments: &Arguments) -> i32 {
             let _ = std::fs::remove_dir(parent);
         }
     }
-    if let Err(failed) = std::fs::remove_file(&exe) {
-        eprintln!("meridian uninstall: {}: {failed}", exe.display());
+    if let Err(refusal) = release::remove(&exe) {
+        eprintln!("meridian uninstall: {refusal}");
         return 1;
     }
     println!("Removed meridian {}.", release::VERSION);

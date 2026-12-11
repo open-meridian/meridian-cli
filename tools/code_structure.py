@@ -24,6 +24,8 @@ Each reads its settings from tools/code-structure.toml:
     size_exempt       S2: generated and vendored globs
     licence_scan      S10: the globs that ship under Apache-2.0
     notice            S10: true where NOTICE must ship beside LICENSE
+    notices_extra     S10: the files the notices generator adds by crate
+    licence_lists     S10: the licence lists that are one list (FILE:key)
 
 S4  INTERIM(vNN): reason. A marker is `INTERIM(` then a version (v31a, v32),
     `):` and a reason. A marker whose version is the roadmap version or
@@ -56,7 +58,11 @@ S7  Every `Failing-First: <file>::<test name>` line in the change names a
     test found in a file that is there and that the change touches; a fix,
     a branch whose name starts `fix-` (GITHUB_HEAD_REF in CI), carries one.
 S10 What ships under Apache-2.0 (licence_scan) carries no GPL or AGPL
-    licence text; where notice is set, NOTICE ships beside LICENSE.
+    licence text; where notice is set, NOTICE ships beside LICENSE. Each
+    row of notices_extra names a crate at a version Cargo.lock holds and a
+    file that is here, so a moved crate's file is read again; the lists
+    licence_lists names (the gate's allow-list, the notices generator's
+    accepted list) are one list. meridian-core's checks, as they are.
     Baselines and allowlists change only in a commit with a
     `Baseline-Change:` trailer saying why, and a ratchet's baseline only goes
     down.
@@ -876,8 +882,9 @@ COPYLEFT = re.compile(r"GNU (Affero )?General Public License|SPDX-License-Identi
 def check_licences(root: Path, cfg: dict) -> list[str]:
     """What licence_scan names ships under Apache-2.0, whatever this
     repository's own licence: no GPL or AGPL text in it. With notice set,
-    NOTICE ships beside LICENSE."""
-    failures = []
+    NOTICE ships beside LICENSE. And the release binary's notices' settings
+    (notices_extra, licence_lists)."""
+    failures = notices_extra(root, cfg) + licence_lists(root, cfg)
     files = tracked(root)
     if cfg.get("notice") and "NOTICE" not in files:
         failures.append("S10: no NOTICE beside LICENSE")
@@ -888,6 +895,57 @@ def check_licences(root: Path, cfg: dict) -> list[str]:
         if text and COPYLEFT.search(text):
             failures.append(f"S10: {path} carries a GPL or AGPL licence, and it ships under "
                             "Apache-2.0")
+    return failures
+
+
+def notices_extra(root: Path, cfg: dict) -> list[str]:
+    """Each row of `notices_extra` (crate, version, file, what it is) names a
+    crate at a version Cargo.lock holds, and a file that is here (or
+    `crate:<path>`, one the crate's package carries): once the lock moves the
+    crate, the file is read again for the new version, never carried over."""
+    table = cfg.get("notices_extra")
+    if not table:
+        return []
+    lock = tomllib.loads(text_of(root, "Cargo.lock") or "")
+    held = {(p.get("name"), p.get("version")) for p in lock.get("package", [])}
+    failures = []
+    for n, line in enumerate((text_of(root, table) or "").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        cols = line.split("\t")
+        if len(cols) != 4 or not all(c.strip() for c in cols):
+            failures.append(f"S10: {table}:{n} is not crate, version, file and what it is, tab-separated")
+            continue
+        crate, version, file, _ = cols
+        if (crate, version) not in held:
+            failures.append(f"S10: {table}:{n} names {crate} {version}, which Cargo.lock does not hold: "
+                            f"read {file} again for the version it holds, and name that")
+        if not file.startswith("crate:") and not (root / file).is_file():
+            failures.append(f"S10: {table}:{n} names {file}, which is not here")
+    return failures
+
+
+def licence_lists(root: Path, cfg: dict) -> list[str]:
+    """The licence lists `licence_lists` names (`FILE:dotted.key`) agree: the
+    gate's allow-list and the notices generator's accepted list are one list."""
+    named = cfg.get("licence_lists") or []
+    found: dict[str, list[str]] = {}
+    failures = []
+    for spec in named:
+        path, _, key = spec.partition(":")
+        value: object = tomllib.loads(text_of(root, path) or "")
+        for part in key.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        if not isinstance(value, list):
+            failures.append(f"S10: {path} has no list at {key}")
+            continue
+        found[spec] = [str(v) for v in value]
+    lists = list(found.items())
+    for spec, value in lists[1:]:
+        first, theirs = lists[0]
+        if set(value) != set(theirs):
+            failures.append(f"S10: {spec} ({', '.join(sorted(set(value) ^ set(theirs)))} differ) is not "
+                            f"{first}: the licences allowed and the licences accepted are one list")
     return failures
 
 
@@ -1086,6 +1144,30 @@ def self_test() -> int:
         (root / "NOTICE").unlink()
         subprocess.run(["git", "-C", str(root), "rm", "-q", "--cached", "NOTICE"], check=True)
         expect("S10: a missing NOTICE fails", any("NOTICE" in f for f in check_licences(root, cfg)))
+        write("NOTICE", "n\n")
+        (root / "src/copied.py").unlink()
+        subprocess.run(["git", "-C", str(root), "rm", "-q", "--cached", "src/copied.py"], check=True)
+
+        cfg_notices = dict(cfg, notices_extra="tools/extra.tsv",
+                           licence_lists=["deny.toml:licenses.allow", "tools/about.toml:accepted"])
+        write("Cargo.lock", '[[package]]\nname = "c"\nversion = "1.0.0"\n')
+        write("tools/c.NOTICE", "c\n")
+        write("tools/extra.tsv", "# crate\tversion\tfile\twhat it is\nc\t1.0.0\ttools/c.NOTICE\tNOTICE\n")
+        write("deny.toml", '[licenses]\nallow = ["MIT", "ISC"]\n')
+        write("tools/about.toml", 'accepted = ["ISC", "MIT"]\n')
+        expect("S10 holds on the notices' settings", check_licences(root, cfg_notices) == [])
+        write("tools/extra.tsv", "c\t0.9.0\ttools/c.NOTICE\tNOTICE\nc\t1.0.0\ttools/gone.NOTICE\tNOTICE\n")
+        found = check_licences(root, cfg_notices)
+        expect("S10: an extra file for a crate version the lock does not hold fails",
+               any("names c 0.9.0, which Cargo.lock does not hold" in f for f in found))
+        expect("S10: an extra file that is not here fails", any("tools/gone.NOTICE, which is not here" in f
+                                                                 for f in found))
+        write("tools/about.toml", 'accepted = ["MIT", "BSD-3-Clause"]\n')
+        expect("S10: an allow-list and an accepted list that differ fail",
+               any("BSD-3-Clause, ISC differ" in f for f in check_licences(root, cfg_notices)))
+        for path in ("Cargo.lock", "tools/c.NOTICE", "tools/extra.tsv", "deny.toml", "tools/about.toml"):
+            (root / path).unlink()
+            subprocess.run(["git", "-C", str(root), "rm", "-q", "--cached", path], check=True)
 
         env = ["-c", "user.name=t", "-c", "user.email=t@t"]
         write("tools/kinds.tsv", "kubectl get pods\tthe pods' state\nhelm list\t\n")

@@ -3,7 +3,9 @@
 //! download-and-check the install script does.
 //!
 //! Releases are GitHub's, one binary per target with its `.sha256` beside it
-//! (ruling 2). The latest is found by following `/releases/latest`, which
+//! (ruling 2), and its third-party notices, `.THIRD_PARTY_NOTICES` (S10),
+//! which are kept beside the binary as the install script keeps them. The
+//! latest is found by following `/releases/latest`, which
 //! GitHub answers with a redirect to its tag -- a page, not the API, so no
 //! rate limit a firm's shared address could run out of. Nothing here is
 //! asked unless a person asks for it: the CLI never looks for a newer
@@ -163,6 +165,81 @@ pub fn replace(exe: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// The third-party notices a release publishes beside each binary
+/// (release.yaml), by the suffix after the binary's name.
+pub const NOTICES: &str = "THIRD_PARTY_NOTICES";
+
+/// Where a binary's notices are kept: beside it, `meridian.THIRD_PARTY_NOTICES`
+/// beside `meridian`, as the install script puts them.
+pub fn notices_of(exe: &Path) -> PathBuf {
+    let name = exe
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "meridian".into());
+    exe.with_file_name(format!("{name}.{NOTICES}"))
+}
+
+/// A release's binary for this machine, and its notices: none from a release
+/// published before they were.
+pub struct Release {
+    pub binary: Vec<u8>,
+    pub notices: Option<Vec<u8>>,
+}
+
+/// The release put where `exe` is (`replace`), then its notices beside it,
+/// written beside them and renamed over them; a release with none leaves
+/// none from another.
+pub fn install(exe: &Path, release: &Release) -> Result<(), String> {
+    replace(exe, &release.binary)?;
+    let notices = notices_of(exe);
+    let placed = match &release.notices {
+        Some(text) => {
+            let beside = exe.with_file_name(format!(".meridian-notices-{}", std::process::id()));
+            let written =
+                std::fs::write(&beside, text).and_then(|()| std::fs::rename(&beside, &notices));
+            if written.is_err() {
+                let _ = std::fs::remove_file(&beside);
+            }
+            written
+        }
+        None => match std::fs::remove_file(&notices) {
+            Err(failed) if failed.kind() != std::io::ErrorKind::NotFound => Err(failed),
+            _ => Ok(()),
+        },
+    };
+    placed.map_err(|failed| {
+        format!(
+            "{} was replaced, but its third-party notices, {}, were not: {failed}",
+            exe.display(),
+            notices.display()
+        )
+    })
+}
+
+/// What `uninstall` removes of this binary, a line each: its notices, where
+/// they are beside it, and the binary.
+pub fn listed(exe: &Path) -> String {
+    let notices = notices_of(exe);
+    if notices.exists() {
+        format!("  {}\n  {}", notices.display(), exe.display())
+    } else {
+        format!("  {}", exe.display())
+    }
+}
+
+/// The binary removed, and its notices beside it first.
+pub fn remove(exe: &Path) -> Result<(), String> {
+    for path in [notices_of(exe), exe.to_path_buf()] {
+        match std::fs::remove_file(&path) {
+            Err(failed) if path == exe || failed.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {failed}", path.display()));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Where the supported systems are said (README, "Supported systems").
 pub const SUPPORTED: &str = "https://github.com/open-meridian/meridian-cli#supported-systems";
 
@@ -255,8 +332,9 @@ pub async fn latest(base: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{base} has no release published yet"))
 }
 
-/// A release's binary for this machine, checked against its checksum.
-pub async fn download(base: &str, tag: &str) -> Result<Vec<u8>, String> {
+/// A release's binary for this machine, checked against its checksum, and
+/// its notices where the release published them.
+pub async fn download(base: &str, tag: &str) -> Result<Release, String> {
     let name = asset(TARGET).ok_or(format!("no release is built for {TARGET}"))?;
     let http = client(true)?;
     let fetch = |url: String| {
@@ -284,7 +362,24 @@ pub async fn download(base: &str, tag: &str) -> Result<Vec<u8>, String> {
             "{name} from {tag} is not what its checksum says; nothing was changed"
         ));
     }
-    Ok(binary)
+    let url = format!("{base}/download/{tag}/{name}.{NOTICES}");
+    let answer = http
+        .get(&url)
+        .send()
+        .await
+        .map_err(|failed| format!("could not reach {url}: {failed}"))?;
+    let notices = match answer.status() {
+        reqwest::StatusCode::NOT_FOUND => None,
+        status if !status.is_success() => return Err(format!("{url}: {status}")),
+        _ => Some(
+            answer
+                .bytes()
+                .await
+                .map_err(|failed| format!("{url}: {failed}"))?
+                .to_vec(),
+        ),
+    };
+    Ok(Release { binary, notices })
 }
 
 #[cfg(test)]

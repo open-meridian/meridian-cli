@@ -4,9 +4,10 @@
 #   curl -fsSL https://raw.githubusercontent.com/open-meridian/meridian-cli/main/install.sh | sh
 #
 # Downloads this machine's binary from the latest GitHub release, checks it
-# against the .sha256 published beside it, and puts it in ~/.local/bin. No
-# sudo, and nothing outside that directory. Afterwards `meridian upgrade`
-# moves it to a newer release and `meridian uninstall` removes it.
+# against the .sha256 published beside it, and puts it in ~/.local/bin, with
+# its third-party notices beside it (meridian.THIRD_PARTY_NOTICES). No sudo,
+# and nothing outside that directory. Afterwards `meridian upgrade` moves both
+# to a newer release and `meridian uninstall` removes them.
 #
 # On macOS, with a person at a terminal, it then runs `meridian authority
 # trust`: this machine's own certificate authority, which signs a local
@@ -71,6 +72,15 @@ main() {
     if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
         fail "${name} is not what its checksum says; nothing was installed"
     fi
+    # Its third-party notices, published beside it; a release from before
+    # they were has none.
+    got="$(curl -sSL -o "${work}/notices" -w '%{http_code}' "${releases}/download/${tag}/${name}.THIRD_PARTY_NOTICES")" ||
+        fail "could not download ${name}.THIRD_PARTY_NOTICES from ${tag}; nothing was installed"
+    case "$got" in
+        200) notices=yes ;;
+        404) notices= ;;
+        *) fail "${tag}'s ${name}.THIRD_PARTY_NOTICES answered ${got}; nothing was installed" ;;
+    esac
 
     mkdir -p "$dir" || fail "could not make ${dir}"
     chmod 755 "${work}/${name}"
@@ -85,6 +95,15 @@ main() {
         fail "${name} ${tag} does not run on this system; nothing was installed. The systems it runs on: https://github.com/open-meridian/meridian-cli#supported-systems"
     fi
     mv "${dir}/.meridian-install-$$" "${dir}/meridian"
+    # Beside the binary they are for, whole, and never another release's.
+    if [ -n "$notices" ]; then
+        chmod 644 "${work}/notices"
+        { mv "${work}/notices" "${dir}/.meridian-notices-$$" &&
+            mv "${dir}/.meridian-notices-$$" "${dir}/meridian.THIRD_PARTY_NOTICES"; } ||
+            fail "could not write ${dir}/meridian.THIRD_PARTY_NOTICES"
+    else
+        rm -f "${dir}/meridian.THIRD_PARTY_NOTICES"
+    fi
 
     say "Installed $("${dir}/meridian" --version) at ${dir}/meridian"
     case ":${PATH}:" in
