@@ -370,7 +370,9 @@ pub async fn download(base: &str, tag: &str) -> Result<Release, String> {
         .map_err(|failed| format!("could not reach {url}: {failed}"))?;
     let notices = match answer.status() {
         reqwest::StatusCode::NOT_FOUND => None,
-        status if !status.is_success() => return Err(format!("{url}: {status}")),
+        status if !status.is_success() => {
+            return Err(format!("{url}: {status}; nothing was changed"))
+        }
         _ => Some(
             answer
                 .bytes()

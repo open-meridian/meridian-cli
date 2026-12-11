@@ -100,7 +100,7 @@ main() {
         chmod 644 "${work}/notices"
         { mv "${work}/notices" "${dir}/.meridian-notices-$$" &&
             mv "${dir}/.meridian-notices-$$" "${dir}/meridian.THIRD_PARTY_NOTICES"; } ||
-            fail "could not write ${dir}/meridian.THIRD_PARTY_NOTICES"
+            fail "meridian ${tag} is installed at ${dir}/meridian, but its third-party notices could not be written to ${dir}/meridian.THIRD_PARTY_NOTICES"
     else
         rm -f "${dir}/meridian.THIRD_PARTY_NOTICES"
     fi

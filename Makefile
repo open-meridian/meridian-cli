@@ -85,7 +85,7 @@ PRE_PUSH_MAP := \
 	Cargo.toml=rust,c-deps,notices \
 	Cargo.lock=rust,c-deps,notices \
 	Dockerfile.rust=rust,c-deps,notices,fresh,install,scaffolds,smoke \
-	tools/notices/*=notices \
+	tools/notices/*=notices tests/notices/*=notices \
 	plugin-template/*=rust,vendored,scaffolds \
 	plugin-templates/*=rust,vendored,scaffolds \
 	sdk-roles/*=rust,vendored,scaffolds \

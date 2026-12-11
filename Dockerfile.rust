@@ -157,6 +157,8 @@ RUN case "${TARGETARCH}" in \
  && mv /tmp/cargo-about-*/cargo-about /usr/local/bin/cargo-about \
  && rm -rf /tmp/about.tgz /tmp/cargo-about-*
 COPY tools/notices/ tools/notices/
+COPY tests/notices/ tests/notices/
+RUN sh tests/notices/run.sh tools/notices/rust-std-licences.sh
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     T="$(cat /target)" \
@@ -190,6 +192,8 @@ COPY tests/smoke/ /w/smoke/
 RUN shellcheck --shell=sh /w/smoke/run.sh /w/smoke/stub/kubectl /w/smoke/stub/helm
 COPY tools/fresh-sources.sh tests/fresh-sources/run.sh /w/fresh-sources/
 RUN shellcheck --shell=sh /w/fresh-sources/fresh-sources.sh /w/fresh-sources/run.sh
+COPY tools/notices/rust-std-licences.sh tests/notices/run.sh /w/notices/
+RUN shellcheck --shell=sh /w/notices/rust-std-licences.sh /w/notices/run.sh
 # The macOS trust test (`make e2e-authority-macos`), which only a Mac runs,
 # held to shellcheck here all the same.
 COPY tests/authority-macos/run.sh /w/authority-macos/run.sh

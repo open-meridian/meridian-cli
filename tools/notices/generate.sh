@@ -24,8 +24,9 @@
 #     package carries where no rule above finds it, or one its upstream
 #     publishes and its package omits, kept here verbatim under its crate's
 #     version (S10 fails once Cargo.lock moves that crate);
-#   - the Rust standard library's copyright notices and licence texts, as the
-#     toolchain that compiled the binary ships them;
+#   - the Rust standard library's copyright notices, as the toolchain that
+#     compiled the binary ships them, and of that toolchain's licence texts
+#     those the notices name (tools/notices/rust-std-licences.sh);
 #   - on a musl target, the C library the toolchain links into the binary:
 #     musl's COPYRIGHT at the version its libc.a says, kept in
 #     tools/notices/upstream/ (this fails when the toolchain moves musl, so
@@ -125,9 +126,10 @@ printf '\n\nNotice and licence files of the Rust standard library\n' >>"$out"
 sysroot=$(rustc --print sysroot)
 rust=$(rustc -V | awk '{print $2}')
 carried rust-std "$rust" COPYRIGHT-library.html "$sysroot/share/doc/rust/COPYRIGHT-library.html"
-for f in "$sysroot"/share/doc/rust/licenses/*; do
+sh "$here/rust-std-licences.sh" "$sysroot/share/doc/rust" >"$work/rust-std-licences"
+while IFS= read -r f; do
 	carried rust-std "$rust" "licenses/${f##*/}" "$f"
-done
+done <"$work/rust-std-licences"
 case "$target" in
 	*-linux-musl)
 		libc="$sysroot/lib/rustlib/$target/lib/self-contained/libc.a"
