@@ -205,12 +205,54 @@ fn the_database_and_its_roles_are_made_as_first_run_makes_them() {
         password: "m".into(),
         database: "meridian".into(),
     };
-    let sql = provision_sql(&serving, &migrating).unwrap();
+    let sql = provision_sql(&serving, &migrating, &BTreeSet::new()).unwrap();
     assert!(sql.contains("alter role meridian_app with login password 'it''s';"));
     assert!(sql.contains("create database meridian"));
     assert!(sql.contains("\\connect meridian"));
     assert!(sql.contains("grant create on schema public to meridian_migrate;"));
     assert!(sql.contains("revoke create on schema public from meridian_app, public;"));
+}
+
+/// meridian-core's migrate grants the ownership record's functions to each
+/// seat holder's own login (`meridian_bor`, ...), so its dump does; the
+/// restore made only the serving and migrating roles, and pg_restore
+/// stopped at the first grant: role "meridian_bor" does not exist.
+#[test]
+fn a_dump_granting_to_a_role_not_made_has_it_made_without_a_login_first() {
+    let serving = Login {
+        role: "meridian_app".into(),
+        password: "a".into(),
+        database: "meridian".into(),
+    };
+    let migrating = Login {
+        role: "meridian_migrate".into(),
+        password: "m".into(),
+        database: "meridian".into(),
+    };
+    let granted = archive::granted_roles(include_bytes!("fixtures/record-grants.dump")).unwrap();
+    let sql = provision_sql(&serving, &migrating, &granted).unwrap();
+    for role in ["meridian_bor", "meridian_lake"] {
+        assert!(
+            sql.contains(&format!(
+                "select 'create role {role}' where not exists (select 1 from pg_roles where rolname = '{role}') \\gexec\n"
+            )),
+            "{role} is not made:\n{sql}"
+        );
+        assert!(!sql.contains(&format!("alter role {role}")), "{sql}");
+    }
+    for role in ["meridian_app", "meridian_migrate"] {
+        assert_eq!(
+            sql.matches(&format!("'create role {role}'")).count(),
+            1,
+            "{sql}"
+        );
+    }
+    let made = sql.find("'create role meridian_bor'").unwrap();
+    assert!(made < sql.find("\\connect meridian").unwrap(), "{sql}");
+    let unnamed = BTreeSet::from(["Meridian Bor".to_string()]);
+    assert!(provision_sql(&serving, &migrating, &unnamed)
+        .unwrap_err()
+        .contains("is not a name restore will put into SQL"));
 }
 
 #[test]

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.70 - 2026-12-13
+
+### Changed
+- New plugins start on SDK 0.40.0.
+
+### Fixed
+- `restore` makes each role the backup's dump names in its grants, without a login, before loading it. Into an external database it makes none: it names any that are missing and loads nothing.
+
 ## 0.1.69 - 2026-12-11
 
 ### Added

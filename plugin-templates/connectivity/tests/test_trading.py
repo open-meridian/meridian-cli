@@ -42,7 +42,10 @@ def test_a_placement_is_sent_once_and_its_fills_reach_the_book() -> None:
     assert events[0] == "PLACEMENT_EVENT_ACKNOWLEDGED"
     fills: list[Any] = recorder.on("ReportExecution")
     assert [as_decimal(f.quantity) for f in fills] == [1, 1]
-    assert [f.venue_execution_id for f in fills] == ["1:1", "1:2"]
+    # Each fill's ID derived from the fill alone, each keyed as a fact.
+    ids = [f.venue_execution_id for f in fills]
+    assert len(set(ids)) == 2 and all(i.startswith("d1:") for i in ids)
+    assert [f.idempotency_key for f in fills] == [f"fill:4:{i}" for i in ids]
 
 
 def test_the_trading_page_and_its_tool() -> None:

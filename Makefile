@@ -198,11 +198,11 @@ check-baselines:
 # such a decorator, copied to sdk-roles/ at their paths there: `role-pages`
 # reads the pages and routes each helper declares from them, so a plugin
 # calling one is held to what the SDK at SDK_REV declares, not a typed list.
-# meridian-python 0.39.0 (contract v31), the v0.39.0 tag: each
+# meridian-python 0.40.0 (contract v31), the v0.40.0 tag: each
 # role one generated class, the plugin entered through `meridian.run(...)`
 # (rulings 1009-1023); the reference template declares no role and registers
 # none, its entry's comment showing how custody's class is registered.
-SDK_REV  := daed9ab5ada7361072d9c89d214ce16a592c6fcb
+SDK_REV  := 3bb709dc266ea88dabc6353fd2c533be23713a83
 SDK_REPO := https://github.com/open-meridian/meridian-python.git
 SCRATCH  := .sdk-scratch
 SDK_ROLES := $(SCRATCH)/src/meridian/roles

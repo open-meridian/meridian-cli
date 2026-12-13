@@ -34,6 +34,8 @@ use sha2::{Digest, Sha256};
 
 use crate::doctor::Machine;
 
+mod archive;
+
 /// Where `up` installs from, and so where restore does unless told.
 pub const PUBLISHED_CHART: &str = "oci://ghcr.io/open-meridian/charts/meridian-runtime";
 /// What every backup file's name ends with.
@@ -393,17 +395,32 @@ fn literal(said: &str) -> Result<String, String> {
 }
 
 /// The database and its two roles, made as first run makes them, with the
-/// passwords the backup's URLs hold. For psql, on its standard input.
-pub fn provision_sql(serving: &Login, migrating: &Login) -> Result<String, String> {
+/// passwords the backup's URLs hold, and every other role the dump's
+/// privileges name (`granted`, [`archive::granted_roles`]) made without a
+/// login, so its grants load; the migration makes each component's login.
+/// For psql, on its standard input.
+pub fn provision_sql(
+    serving: &Login,
+    migrating: &Login,
+    granted: &BTreeSet<String>,
+) -> Result<String, String> {
     let database = identifier(&serving.database)?;
     let mut sql = String::from("\\set ON_ERROR_STOP 1\n");
+    let made = |name: &str| {
+        format!("select 'create role {name}' where not exists (select 1 from pg_roles where rolname = '{name}') \\gexec\n")
+    };
     for role in [serving, migrating] {
         let name = identifier(&role.role)?;
         let password = literal(&role.password)?;
+        sql.push_str(&made(name));
         sql.push_str(&format!(
-            "select 'create role {name}' where not exists (select 1 from pg_roles where rolname = '{name}') \\gexec\n\
-             alter role {name} with login password {password};\n"
+            "alter role {name} with login password {password};\n"
         ));
+    }
+    for name in granted {
+        if *name != serving.role && *name != migrating.role {
+            sql.push_str(&made(identifier(name)?));
+        }
     }
     sql.push_str(&format!(
         "select 'create database {database}' where not exists (select 1 from pg_database where datname = '{database}') \\gexec\n\
@@ -2222,6 +2239,13 @@ pub async fn restore(
             let serving = login(&utf8(&db_secret, "url")?)?;
             let migrating = login(&utf8(&db_secret, "migrate-url")?)?;
             let database = serving.database.clone();
+            let dump = opened.member("database/database.dump")?;
+            let granted = archive::granted_roles(dump)?;
+            let others: Vec<&str> = granted
+                .iter()
+                .map(String::as_str)
+                .filter(|name| *name != serving.role && *name != migrating.role)
+                .collect();
 
             // The database this chart brings: started, as first run starts
             // it, at one member. With standbys (under Patroni), member 0
@@ -2284,7 +2308,7 @@ pub async fn restore(
             run(
                 "kubectl", // S9: kubectl exec
                 &psql,
-                Some(provision_sql(&serving, &migrating)?.as_bytes()),
+                Some(provision_sql(&serving, &migrating, &granted)?.as_bytes()),
             )
             .await
             .map_err(|_| {
@@ -2306,11 +2330,15 @@ pub async fn restore(
                      database's URL is withheld, and nothing is running against it"
                 ));
             }
-            step(&format!(
-                "Started the database, and made {database} and its two roles"
-            ));
+            step(&match others.as_slice() {
+                [] => format!("Started the database, and made {database} and its two roles"),
+                named => format!(
+                    "Started the database, and made {database}, its two roles, and each role its \
+                     dump grants to, without a login (the migration makes each component's): {}",
+                    named.join(", ")
+                ),
+            });
 
-            let dump = opened.member("database/database.dump")?;
             let mut pg_restore = vec!["exec", "-i", "-n", ns, pod, "--"];
             pg_restore.extend_from_slice(local_commits);
             pg_restore.extend([
@@ -2415,6 +2443,42 @@ pub async fn restore(
                 return Err(format!(
                     "{place} holds tables already, so the dump is not loaded over it. The \
                      database's URL is withheld, and nothing is running against it"
+                ));
+            }
+            // The migrating role makes no roles: each the dump grants to is
+            // its administrator's to make, as each component's login is.
+            let granted = archive::granted_roles(opened.member("database/database.dump")?)?;
+            let named: Vec<String> = granted
+                .iter()
+                .map(|name| identifier(name).map(|name| format!("'{name}'")))
+                .collect::<Result<_, _>>()?;
+            let missing = in_loader(
+                &pod,
+                &container,
+                ns,
+                &migrating,
+                format!(
+                    "select string_agg(r, ', ' order by r) from unnest(array[{}]::text[]) r \
+                     where not exists (select 1 from pg_roles where rolname = r);\n",
+                    named.join(", ")
+                )
+                .as_bytes(),
+                true,
+            )
+            .await
+            .map_err(|_| {
+                format!(
+                    "{place} could not be asked which roles it holds, as the migrating role. The \
+                     database's URL is withheld, and nothing is running against it"
+                )
+            })?;
+            let missing = String::from_utf8_lossy(&missing).trim().to_string();
+            if !missing.is_empty() {
+                return Err(format!(
+                    "{place} has no role {missing}, which the dump grants to, so it is not loaded. \
+                     Its administrator makes each first, as each component's login was made for \
+                     the deployment backed up. The database's URL is withheld, and nothing is \
+                     running against it"
                 ));
             }
             in_loader(
