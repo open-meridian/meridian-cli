@@ -8,7 +8,7 @@
 - New plugins start on SDK 0.40.0.
 
 ### Fixed
-- `restore` makes each role the backup's database dump grants to, without a login, before it loads the dump. Into a database the chart does not bring, it names any such role missing and loads nothing.
+- `restore` makes each role the backup's dump names in its grants, without a login, before loading it. Into an external database it makes none: it names any that are missing and loads nothing.
 
 ## 0.1.69 - 2026-12-11
 
