@@ -811,6 +811,25 @@ async fn certificate(
 /// Deployment's pods are of its current template.
 const WORKLOADS: &str = "deployments,statefulsets,replicasets";
 
+/// What one poll of a wait reads of a release: its own `what`, as `kubectl
+/// get` lists them, or that they could not be read and why. One not read is
+/// never an empty list: a release with nothing listed has nothing left to
+/// wait for, and the wait would call it done.
+pub async fn listed_now(
+    machine: &dyn Machine,
+    namespace: &str,
+    selector: &str,
+    what: &str,
+) -> Result<String, String> {
+    machine
+        .run(
+            "kubectl",
+            &["get", what, "-n", namespace, "-l", selector, "-o", "json"],
+        )
+        .await
+        .map_err(|failed| format!("`kubectl get {what}` could not be read ({failed})"))
+}
+
 async fn kubectl_json(machine: &dyn Machine, asked: &Asked, what: &str) -> Result<String, String> {
     machine
         .run(
@@ -1175,24 +1194,40 @@ async fn upgrade_once(
     let deadline = Instant::now() + pace.timeout;
     let mut said_waiting = std::collections::BTreeSet::new();
     let (held_jobs, held_workloads, held_pods) = loop {
-        // S9: kubectl get jobs
-        let held_jobs = jobs(
-            &kubectl_json(machine, asked, "jobs")
-                .await
-                .unwrap_or_default(),
-        );
-        // S9: kubectl get deployments; kubectl get statefulsets; kubectl get replicasets
-        let held_workloads = workloads(
-            &kubectl_json(machine, asked, WORKLOADS)
-                .await
-                .unwrap_or_default(),
-        );
-        // S9: kubectl get pods
-        let held_pods = pods(
-            &kubectl_json(machine, asked, "pods")
-                .await
-                .unwrap_or_default(),
-        );
+        let selector = asked.selector();
+        let read = async {
+            Ok::<_, String>((
+                // S9: kubectl get jobs
+                listed_now(machine, namespace, &selector, "jobs").await?,
+                // S9: kubectl get deployments; kubectl get statefulsets; kubectl get replicasets
+                listed_now(machine, namespace, &selector, WORKLOADS).await?,
+                // S9: kubectl get pods
+                listed_now(machine, namespace, &selector, "pods").await?,
+            ))
+        };
+        let (held_jobs, held_workloads, held_pods) = match read.await {
+            Ok((held_jobs, held_workloads, held_pods)) => (
+                jobs(&held_jobs),
+                workloads(&held_workloads),
+                pods(&held_pods),
+            ),
+            // Not read is not done: asked again until the time runs out.
+            Err(unread) if Instant::now() >= deadline => {
+                watch.end(Step::Migration, false);
+                watch.end(Step::Components, false);
+                return Err(format!(
+                    "after {}, can't tell whether every component is on its new template: \
+                     {unread}.\nRevision {revision} is applied and nothing was rolled back. \
+                     `meridian status {}` shows where each component is.",
+                    asked.timeout,
+                    crate::status::scope(release, namespace)
+                ));
+            }
+            Err(_) => {
+                tokio::time::sleep(pace.poll).await;
+                continue;
+            }
+        };
         let now = progress(revision, &held_jobs, &held_workloads, &held_pods);
         watch.waiting(&now);
         // Said even when nothing else is waited for, so none goes unexplained.
@@ -1259,3 +1294,6 @@ async fn upgrade_once(
     };
     Ok((revision, held_jobs, held_workloads, held_pods))
 }
+
+#[cfg(test)]
+mod tests;

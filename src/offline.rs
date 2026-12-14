@@ -28,7 +28,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::doctor::{Failure, Machine};
-use crate::upgrade_deployment::run::Pace;
+use crate::upgrade_deployment::run::{listed_now, Pace};
 use crate::upgrade_deployment::watch::Watch;
 use crate::upgrade_deployment::{pods, progress, workloads, DatabaseSet};
 
@@ -1376,31 +1376,31 @@ pub async fn start(
     }
     let deadline = Instant::now() + pace.timeout;
     loop {
-        let listed = |what: &'static str| async move {
-            kubectl(
-                machine,
-                &[
-                    "get",
-                    what,
-                    "-n",
-                    ns,
-                    "-l",
-                    &release.selector(),
-                    "-o",
-                    "json",
-                ],
-            )
-            .await
-            .unwrap_or_default()
+        let selector = release.selector();
+        let workloads_of = "deployments,statefulsets,replicasets";
+        let read = async {
+            // S9: kubectl get deployments; kubectl get statefulsets; kubectl get replicasets
+            let held = listed_now(machine, ns, &selector, workloads_of).await?;
+            // S9: kubectl get pods
+            Ok::<_, String>((held, listed_now(machine, ns, &selector, "pods").await?))
         };
-        // S9: kubectl get deployments; kubectl get statefulsets; kubectl get replicasets
-        // S9: kubectl get pods
-        let now = progress(
-            0,
-            &[],
-            &workloads(&listed("deployments,statefulsets,replicasets").await),
-            &pods(&listed("pods").await),
-        );
+        let (held_workloads, held_pods) = match read.await {
+            Ok(read) => read,
+            // Not read is not started: asked again until the time runs out.
+            Err(unread) if Instant::now() >= deadline => {
+                return Err(format!(
+                    "after {}s, can't tell whether every component is ready: {unread}. \
+                     `meridian status {}` shows where each component is",
+                    pace.timeout.as_secs(),
+                    release.scope()
+                ));
+            }
+            Err(_) => {
+                tokio::time::sleep(pace.poll).await;
+                continue;
+            }
+        };
+        let now = progress(0, &[], &workloads(&held_workloads), &pods(&held_pods));
         watch.waiting(&now);
         if now.waiting.is_empty() {
             return Ok(());
