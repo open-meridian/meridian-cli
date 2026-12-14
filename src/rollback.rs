@@ -39,6 +39,7 @@ use tokio::time::Instant;
 use crate::doctor::{Failure, Machine};
 use crate::status::{revisions_from, Release};
 use crate::upgrade_deployment::counts::{environment, GROUPS_VARIABLE, STORES};
+use crate::upgrade_deployment::run::listed_now;
 use crate::upgrade_deployment::shards::LEASE_VARIABLE;
 use crate::upgrade_deployment::{jobs, pods, progress, workloads};
 
@@ -391,9 +392,31 @@ fn sets(writers: &Writers, store: &str, name: &str) -> bool {
 /// lake's writes in a stream, or the running lake does; the book's where
 /// that revision is ha or the running book keeps a lease.
 async fn writer_groups_kept(machine: &dyn Machine, asked: &Asked, to: u64) -> Result<(), String> {
+    // Not read is not none running: the lowering it would pass is refused.
     // S9: kubectl get deployments
-    let live: Value =
-        serde_json::from_str(&listed(machine, asked, "deployments").await).unwrap_or_default();
+    let live = machine
+        .run(
+            "kubectl",
+            &[
+                "get",
+                "deployments",
+                "-n",
+                &asked.namespace,
+                "-l",
+                &asked.selector(),
+                "-o",
+                "json",
+            ],
+        )
+        .await
+        .map_err(|failed| {
+            format!(
+                "Can't read the running Deployments ({}), so can't tell whether returning to \
+                 revision {to} would lower a store's writer groups",
+                said(failed)
+            )
+        })?;
+    let live: Value = serde_json::from_str(&live).unwrap_or_default();
     let running = writers(live["items"].as_array().map(Vec::as_slice).unwrap_or(&[]));
     // Nothing runs above one group, so nothing can be lowered.
     if STORES.iter().all(|store| groups_in(&running, store) <= 1) {
@@ -582,27 +605,6 @@ async fn launched_held(machine: &dyn Machine, asked: &Asked, name: &str) -> Resu
     serde_json::from_str(&held).map_err(|_| "kubectl's answer is not JSON".to_string())
 }
 
-/// The release's own `what`, by its label, as the cluster holds them now:
-/// nothing where they could not be listed.
-async fn listed(machine: &dyn Machine, asked: &Asked, what: &str) -> String {
-    machine
-        .run(
-            "kubectl",
-            &[
-                "get",
-                what,
-                "-n",
-                &asked.namespace,
-                "-l",
-                &asked.selector(),
-                "-o",
-                "json",
-            ],
-        )
-        .await
-        .unwrap_or_default()
-}
-
 /// `helm history`'s arguments for the release's newest revision alone.
 fn newest_revision<'a>(release: &'a str, namespace: &'a str) -> [&'a str; 8] {
     [
@@ -778,13 +780,34 @@ pub async fn apply(
     let deadline = Instant::now() + pace.timeout;
     let mut said_waiting = std::collections::BTreeSet::new();
     loop {
-        // S9: kubectl get jobs; kubectl get deployments; kubectl get statefulsets
-        // S9: kubectl get replicasets; kubectl get pods
-        let (listed_jobs, listed_workloads, listed_pods) = (
-            listed(machine, asked, "jobs").await,
-            listed(machine, asked, "deployments,statefulsets,replicasets").await,
-            listed(machine, asked, "pods").await,
-        );
+        let selector = asked.selector();
+        let workloads_of = "deployments,statefulsets,replicasets";
+        let read = async {
+            Ok::<_, String>((
+                // S9: kubectl get jobs
+                listed_now(machine, namespace, &selector, "jobs").await?,
+                // S9: kubectl get deployments; kubectl get statefulsets; kubectl get replicasets
+                listed_now(machine, namespace, &selector, workloads_of).await?,
+                // S9: kubectl get pods
+                listed_now(machine, namespace, &selector, "pods").await?,
+            ))
+        };
+        let (listed_jobs, listed_workloads, listed_pods) = match read.await {
+            Ok(read) => read,
+            // Not read is not done: asked again until the time runs out.
+            Err(unread) if Instant::now() >= deadline => {
+                return Err(format!(
+                    "after {}, can't tell whether every component is on its template: \
+                     {unread}.\nRevision {made} is applied. `meridian status -n {namespace}` \
+                     says where each component is.",
+                    asked.timeout
+                ));
+            }
+            Err(_) => {
+                tokio::time::sleep(pace.poll).await;
+                continue;
+            }
+        };
         let now = progress(
             plan.to.revision,
             &jobs(&listed_jobs),

@@ -13,13 +13,13 @@ use crate::doctor::{Answered, Failure, Machine};
 /// last answer repeating. Every command asked is kept: what an upgrade that
 /// was refused did not run is as much of the test as what it said.
 #[derive(Default)]
-struct Stand {
+pub(super) struct Stand {
     answers: Mutex<HashMap<String, VecDeque<Result<String, Failure>>>>,
     asked: Mutex<Vec<String>>,
 }
 
 impl Stand {
-    fn answering(self, command: &str, answer: Result<&str, &str>) -> Self {
+    pub(super) fn answering(self, command: &str, answer: Result<&str, &str>) -> Self {
         self.answers
             .lock()
             .expect("a test's own lock")
@@ -42,7 +42,7 @@ impl Stand {
         self.answering(command, answer)
     }
 
-    fn json(self, command: &str, answer: serde_json::Value) -> Self {
+    pub(super) fn json(self, command: &str, answer: serde_json::Value) -> Self {
         self.answering(command, Ok(&answer.to_string()))
     }
 
@@ -123,7 +123,7 @@ const SUMMARY: &str = "kubectl get --raw /api/v1/nodes/node-1/proxy/stats/summar
 const GIB: u64 = 1 << 30;
 const UPGRADE: &str = "helm upgrade meridian oci://ghcr.io/open-meridian/charts/meridian-runtime --version 0.1.182 --namespace meridian --reset-then-reuse-values --timeout 10m";
 
-fn asked() -> Asked {
+pub(super) fn asked() -> Asked {
     Asked {
         release: "meridian".into(),
         namespace: "meridian".into(),
@@ -137,7 +137,7 @@ fn asked() -> Asked {
     }
 }
 
-fn listed(revision: u64, status: &str, version: &str, app: &str) -> serde_json::Value {
+pub(super) fn listed(revision: u64, status: &str, version: &str, app: &str) -> serde_json::Value {
     json!([{
         "name": "meridian", "namespace": "meridian", "revision": revision.to_string(),
         "status": status, "chart": format!("meridian-runtime-{version}"), "app_version": app
@@ -153,7 +153,7 @@ fn shown(version: &str, app: &str) -> String {
     )
 }
 
-fn deployment(component: &str, tag: &str, ready: u64, updated: u64) -> serde_json::Value {
+pub fn deployment(component: &str, tag: &str, ready: u64, updated: u64) -> serde_json::Value {
     json!({
         "kind": "Deployment",
         "metadata": { "name": format!("meridian-meridian-runtime-{component}"), "generation": 2,
@@ -185,7 +185,7 @@ fn database() -> serde_json::Value {
     })
 }
 
-fn items(items: Vec<serde_json::Value>) -> serde_json::Value {
+pub(super) fn items(items: Vec<serde_json::Value>) -> serde_json::Value {
     json!({ "items": items })
 }
 
@@ -203,7 +203,7 @@ fn pod(name: &str, component: &str, image: &str, restarts: u64) -> serde_json::V
     })
 }
 
-fn job(name: &str, state: Option<&str>) -> serde_json::Value {
+pub(super) fn job(name: &str, state: Option<&str>) -> serde_json::Value {
     let conditions = match state {
         Some(kind) => json!([{ "type": kind, "status": "True" }]),
         None => json!([]),
@@ -241,7 +241,7 @@ fn disk(free_gib: u64, capacity_gib: u64) -> serde_json::Value {
 }
 
 /// A healthy deployment of 0.1.180, answering every check.
-fn healthy() -> Stand {
+pub(super) fn healthy() -> Stand {
     Stand::default()
         .answering("helm version --short", Ok("v3.16.2+g13654a5"))
         .answering("kubectl cluster-info", Ok("Kubernetes control plane is running"))
@@ -912,7 +912,7 @@ fn pace() -> Pace {
     }
 }
 
-async fn planned(stand: &Stand) -> Plan {
+pub(super) async fn planned(stand: &Stand) -> Plan {
     let mut said = Vec::new();
     match check(stand, &asked(), &mut |line: &str| {
         said.push(line.to_string())

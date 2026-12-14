@@ -1190,3 +1190,87 @@ async fn the_line_is_said_only_for_the_state_it_describes() {
         assert!(!failed.contains("stopped at the broker"), "{failed}");
     }
 }
+
+const JOBS: &str = "kubectl get jobs -n meridian -l app.kubernetes.io/instance=meridian -o json";
+const UNAVAILABLE: &str =
+    "Error from server (ServiceUnavailable): the server is currently unable to handle the request";
+
+/// The rollback applied over a cluster scripted by `listing`, and the wait
+/// until it ends or its time runs out.
+async fn rolled_back_over(listing: impl Fn(Stand) -> Stand) -> Result<String, String> {
+    let stand = listing(
+        stand()
+            .answering(
+                "helm rollback meridian 12 --namespace meridian --timeout 10m",
+                Ok("Rollback was a success! Happy Helming!"),
+            )
+            .answering_after(
+                1,
+                NEWEST,
+                Ok(r#"[{"revision": 14, "status": "deployed", "chart": "meridian-runtime-0.1.307"}]"#),
+            ),
+    );
+    let plan = check(&stand, &asked(None)).await.unwrap();
+    let pace = Pace {
+        poll: Duration::from_millis(1),
+        timeout: Duration::from_millis(30),
+    };
+    apply(&stand, &asked(None), &plan, &pace, &mut |_: &str| {}).await
+}
+
+#[tokio::test]
+async fn a_release_that_cannot_be_listed_is_not_read_and_the_rollback_is_not_called_done() {
+    // Each list alone, and all three: an API server that answers nothing.
+    for unread in [
+        vec![JOBS],
+        vec![WORKLOADS],
+        vec![PODS],
+        vec![JOBS, WORKLOADS, PODS],
+    ] {
+        let failed = rolled_back_over(|stand| {
+            unread
+                .iter()
+                .fold(stand, |stand, list| stand.answering(list, Err(UNAVAILABLE)))
+        })
+        .await
+        .expect_err("a list not read is no release with nothing left to wait for");
+        let what = unread[0].split(' ').nth(2).unwrap();
+        assert!(
+            failed.contains(&format!(
+                "after 10m, can't tell whether every component is on its template: `kubectl get \
+                 {what}` could not be read ({UNAVAILABLE})"
+            )),
+            "{failed}"
+        );
+        assert!(failed.contains("Revision 14 is applied"), "{failed}");
+        assert!(!failed.contains("still waiting for"), "{failed}");
+    }
+}
+
+#[tokio::test]
+async fn a_list_not_read_at_one_poll_is_read_again_at_the_next() {
+    // The API server away for the first polls, then back: the wait goes on
+    // and ends by what it reads then.
+    let done = rolled_back_over(|stand| {
+        stand
+            .answering(PODS, Err(UNAVAILABLE))
+            .answering_after(3, PODS, Ok(r#"{"items": []}"#))
+    })
+    .await
+    .unwrap();
+    assert!(done.contains("every component on its template"), "{done}");
+}
+
+#[tokio::test]
+async fn running_deployments_that_cannot_be_read_refuse_the_rollback_before_it() {
+    let stand = stand().answering(LIVE, Err(UNAVAILABLE));
+    let refused = check(&stand, &asked(None)).await.unwrap_err();
+    assert!(
+        refused.contains(&format!(
+            "Can't read the running Deployments ({UNAVAILABLE}), so can't tell whether returning \
+             to revision 12 would lower a store's writer groups"
+        )),
+        "{refused}"
+    );
+    assert!(!stand.asked().iter().any(|c| c.starts_with("helm rollback")));
+}

@@ -463,3 +463,67 @@ async fn doctor_says_a_stopped_deployment_and_does_not_fail_on_its_zero_replicas
     started(&sim).await.unwrap();
     assert!(crate::doctor::checks::stopped(&sim, NS).await.is_empty());
 }
+
+// ── A release that cannot be listed ──────────────────────────────────────────
+
+const UNAVAILABLE: &str =
+    "Error from server (ServiceUnavailable): the server is currently unable to handle the request";
+
+/// A cluster whose API server answers no list of the release's own.
+struct Unlisted(Sim);
+
+#[async_trait::async_trait]
+impl Machine for Unlisted {
+    async fn run(
+        &self,
+        program: &str,
+        arguments: &[&str],
+    ) -> Result<String, crate::doctor::Failure> {
+        if program == "kubectl" && arguments[0] == "get" && arguments.contains(&"-l") {
+            return Err(crate::doctor::Failure::Said(UNAVAILABLE.into()));
+        }
+        self.0.run(program, arguments).await
+    }
+    async fn fetch(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<crate::doctor::Answered, String> {
+        self.0.fetch(url, headers).await
+    }
+    fn now_s(&self) -> u64 {
+        self.0.now_s()
+    }
+}
+
+#[tokio::test]
+async fn a_release_that_cannot_be_listed_is_not_read_and_is_not_called_started() {
+    let set = DatabaseSet {
+        name: SET.into(),
+        replicas: 1,
+        patroni: false,
+        archive: false,
+        tls: false,
+    };
+    let brief = Pace {
+        poll: std::time::Duration::from_millis(1),
+        timeout: std::time::Duration::from_millis(30),
+    };
+    let failed = start(
+        &Unlisted(Sim::new(running())),
+        &release(),
+        &set,
+        &Stopped::default(),
+        &brief,
+        &mut |_: &str| {},
+    )
+    .await
+    .expect_err("a list not read is no release with every component ready");
+    assert!(
+        failed.contains(&format!(
+            "can't tell whether every component is ready: `kubectl get \
+             deployments,statefulsets,replicasets` could not be read ({UNAVAILABLE})"
+        )),
+        "{failed}"
+    );
+}

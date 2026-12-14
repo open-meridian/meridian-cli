@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- `rollback-deployment`, `upgrade-deployment` and the commands that start a stopped deployment again no longer report success when the cluster can't be read while they wait. They keep asking until the timeout, then say what could not be read. `rollback-deployment` refuses before it starts when it can't read the running Deployments.
+
 ## 0.1.70 - 2026-12-13
 
 ### Changed
